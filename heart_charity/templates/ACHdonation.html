@@ -2400,8 +2400,8 @@ function validateForm() {
     if (isNaN(amountVal) || amountVal <= 0) {
         showFieldError('donation_amount', 'Please enter a valid amount.');
         valid = false;
-    } else if (IS_EACH_SCHEME && (amountVal < 500 || !Number.isInteger(amountVal) || amountVal % 500 !== 0)) {
-        showFieldError('donation_amount', 'Monthly donation amount must be at least ₹500 and in multiples of ₹500.');
+    } else if (IS_EACH_SCHEME && (amountVal < 1 || !Number.isInteger(amountVal) || amountVal % 1 !== 0)) {
+        showFieldError('donation_amount', 'Monthly donation amount must be at least ₹1 and in multiples of ₹1.');
         valid = false;
     }
 
