@@ -1,14 +1,13 @@
-from django.db import models
+from django.db import models, transaction
 from django.contrib.auth.models import User
 from django.utils import timezone
 from django.conf import settings
 from datetime import date
+import logging
 import os
-from io import BytesIO
-from django.core.files.base import ContentFile
 from django.core.files.storage import default_storage
-from PIL import Image
-import qrcode
+
+logger = logging.getLogger(__name__)
 
 class Module(models.Model):
     module_name = models.CharField(max_length=100, unique=True)
@@ -155,53 +154,13 @@ class DonationBox(models.Model):
             site_url = 'https://admin.ahinsadham.org'
         return f"{site_url.rstrip('/')}{path}"
 
-    def generate_qr_code(self, base_url=None):
-        qr = qrcode.QRCode(
-            version=None,
-            error_correction=qrcode.constants.ERROR_CORRECT_H,
-            box_size=10,
-            border=4,
+    def generate_qr_code(self, base_url=None, force=False):
+        from .qr_service import generate_and_upload_donation_box_qr
+
+        saved_path, _uploaded = generate_and_upload_donation_box_qr(
+            self, base_url=base_url, force=force
         )
-        qr_data = self.get_donation_url(base_url=base_url)
-        qr.add_data(qr_data)
-        qr.make(fit=True)
-        qr_img = qr.make_image(fill_color="black", back_color="white").convert('RGBA')
-
-        # Embed Ahinsadham logo if available
-        logo_path = os.path.join(settings.BASE_DIR, 'heart_charity', 'static', 'images', 'Ahinsa-logo.png')
-        if not os.path.exists(logo_path):
-            logo_path = os.path.join(settings.BASE_DIR, 'staticfiles', 'images', 'Ahinsa-logo.png')
-
-        if os.path.exists(logo_path):
-            try:
-                logo = Image.open(logo_path).convert('RGBA')
-                qr_w, qr_h = qr_img.size
-                logo_max = int(qr_w * 0.24)
-                logo.thumbnail((logo_max, logo_max), Image.Resampling.LANCZOS)
-
-                # Add a clean white background padding around the logo
-                bg_w = logo.width + 10
-                bg_h = logo.height + 10
-                logo_bg = Image.new('RGBA', (bg_w, bg_h), (255, 255, 255, 255))
-                logo_bg.paste(logo, (5, 5), mask=logo)
-
-                pos = ((qr_w - bg_w) // 2, (qr_h - bg_h) // 2)
-                qr_img.paste(logo_bg, pos, mask=logo_bg)
-            except Exception as e:
-                pass
-
-        buffer = BytesIO()
-        qr_img.convert('RGB').save(buffer, format='PNG')
-        # Define GCS path for QR code
-        qr_path = f"donation_box_qr/{self.id or self.donation_id}.png"
-        # Save PNG bytes to default storage (GCS)
-        try:
-            saved_path = default_storage.save(qr_path, ContentFile(buffer.getvalue()))
-            self.qr_code.name = saved_path
-        except Exception:
-            pass
-        # Assign the storage path to ImageField
-
+        return saved_path
 
     def save(self, *args, **kwargs):
         if not self.donation_id:
@@ -216,13 +175,33 @@ class DonationBox(models.Model):
                 new_id = "DP_0001"
             self.donation_id = new_id
 
-        # First save to ensure self.id is generated for new records
-        needs_qr = not self.qr_code
-        super().save(*args, **kwargs)
+        # Only auto-generate QR on newly created records when qr_code is not already provided
+        is_new = self._state.adding
+        needs_qr = is_new and not self.qr_code
 
-        if needs_qr:
-            self.generate_qr_code()
-            super().save(update_fields=['qr_code'])
+        with transaction.atomic():
+            super().save(*args, **kwargs)
+
+            if needs_qr:
+                from .qr_service import generate_and_upload_donation_box_qr
+
+                saved_path, uploaded_new_file = generate_and_upload_donation_box_qr(self)
+                try:
+                    super().save(update_fields=['qr_code'])
+                except Exception:
+                    logger.exception(
+                        "Failed to save qr_code='%s' on DonationBox id=%s; cleaning up uploaded file.",
+                        saved_path, self.id,
+                    )
+                    if uploaded_new_file and saved_path:
+                        try:
+                            default_storage.delete(saved_path)
+                        except Exception:
+                            logger.exception(
+                                "Failed to clean up orphaned QR file '%s' for DonationBox id=%s.",
+                                saved_path, self.id,
+                            )
+                    raise
 
     @property
     def collector_display_name(self):
@@ -236,9 +215,6 @@ class DonationBox(models.Model):
     def owner_display_name(self):
         if self.owner_detail:
             return str(self.owner_detail)
-        first_owner = self.box_owner_details.filter(is_deleted=False).first() or self.box_owner_details.first()
-        if first_owner:
-            return str(first_owner)
         return ""
 
     def __str__(self):
@@ -411,6 +387,7 @@ class Donation(models.Model):
     verified = models.BooleanField(default=False)
     verified_by = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, blank=True, related_name="verified_donations")
     verified_at = models.DateTimeField(null=True, blank=True)
+    donation_mandate = models.ForeignKey('DonationMandate', on_delete=models.SET_NULL, null=True, blank=True, related_name='donations')
     def __str__(self):
         return f"Donation {self.id}"
 
@@ -441,6 +418,7 @@ class DonationPaymentBox(models.Model):
     donation_box = models.ForeignKey('DonationBox', on_delete=models.CASCADE, related_name='payment')
     address = models.CharField(max_length=255, blank=True, null=True)
     opened_by = models.ForeignKey('heart_charity.DonorVolunteer',related_name='opened_payments',on_delete=models.SET_NULL,null=True,blank=True)
+    opened_by_employee = models.ForeignKey('Employee', related_name='opened_donation_payments', on_delete=models.SET_NULL, null=True, blank=True)
     received_by = models.ForeignKey('heart_charity.DonorVolunteer',related_name='received_payments',on_delete=models.SET_NULL,null=True,blank=True)
     amount = models.DecimalField(max_digits=10, decimal_places=2)
     payment_mode = models.ForeignKey(Lookup,on_delete=models.SET_NULL,null=True,related_name='payment_modes_box')
@@ -466,6 +444,24 @@ class DonationPaymentBox(models.Model):
     verified_by = models.ForeignKey(User, on_delete=models.SET_NULL,null=True, blank=True,related_name='verified_donation_payments')
     verified_at = models.DateTimeField(null=True, blank=True)
     deleted_by = models.ForeignKey(User,on_delete=models.SET_NULL,null=True,blank=True,related_name="%(class)s_deleted_by")
+
+    @property
+    def collector_display_name(self):
+        if self.opened_by_employee:
+            name = f"{self.opened_by_employee.first_name or ''} {self.opened_by_employee.last_name or ''}".strip()
+            if name:
+                return name
+        if self.opened_by:
+            name = f"{self.opened_by.first_name or ''} {self.opened_by.last_name or ''}".strip()
+            if name:
+                return name
+        if self.donation_box:
+            box_collector = self.donation_box.collector_display_name
+            if box_collector:
+                return box_collector
+        if self.verified_by:
+            return str(self.verified_by)
+        return ""
 
     def __str__(self):
         return f"{self.donation_box} - ₹{self.amount} by {self.owner}"  
@@ -592,9 +588,6 @@ class OwnerDetail(models.Model):
     pan_number = models.CharField(max_length=20, blank=True, null=True, db_index=True)
     pan_card_image = models.ImageField(upload_to='pan_cards/', blank=True, null=True)
 
-    # Associated Donation Box
-    donor_box = models.ForeignKey('DonationBox', on_delete=models.SET_NULL, null=True, blank=True, related_name="box_owner_details")
-
     # Audit & Soft Delete
     created_at = models.DateTimeField(auto_now_add=True, db_index=True)
     created_by = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, related_name="owner_detail_created_by")
@@ -694,7 +687,6 @@ class WhatsAppOTP(models.Model):
     def __str__(self):
         return f"WhatsAppOTP({self.mobile}, used={self.is_used})"
 
-
 # ==============================================================================
 # WhatsApp Donation Receipt Tracking Model
 # ==============================================================================
@@ -736,3 +728,143 @@ class DonationWhatsAppReceipt(models.Model):
 
     def __str__(self):
         return f"DonationWhatsAppReceipt({self.receipt_id}, {self.recipient_phone}, status={self.status})"
+
+
+class RazorpaySubscriptionPlan(models.Model):
+    razorpay_key_id = models.CharField(max_length=100, db_index=True)
+    amount_paise = models.PositiveIntegerField(db_index=True)
+    plan_id = models.CharField(max_length=100, unique=True)
+    period = models.CharField(max_length=20, default='monthly')
+    interval = models.PositiveIntegerField(default=1)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        unique_together = ('razorpay_key_id', 'amount_paise', 'period', 'interval')
+
+    def __str__(self):
+        return f"Plan {self.plan_id} (₹{self.amount_paise / 100:.2f}/{self.period})"
+
+
+class DonationMandate(models.Model):
+    STATUS_CHOICES = [
+        ('created', 'Created'),
+        ('authenticated', 'Authenticated'),
+        ('active', 'Active'),
+        ('pending', 'Pending'),
+        ('halted', 'Halted'),
+        ('paused', 'Paused'),
+        ('cancelled', 'Cancelled'),
+        ('completed', 'Completed'),
+        ('expired', 'Expired'),
+    ]
+    AUTH_STATUS_CHOICES = [
+        ('pending', 'Pending'),
+        ('authenticated', 'Authenticated'),
+        ('failed', 'Failed'),
+    ]
+
+    donor = models.ForeignKey('DonorVolunteer', on_delete=models.CASCADE, related_name='mandates')
+    scheme_name = models.CharField(max_length=150, default='SETUP e-ACH')
+    purpose_category = models.CharField(max_length=120, blank=True, null=True)
+    plan_id = models.CharField(max_length=100, blank=True, null=True)
+    razorpay_customer_id = models.CharField(max_length=120, blank=True, null=True, db_index=True)
+    subscription_id = models.CharField(max_length=100, unique=True, db_index=True)
+    mandate_id = models.CharField(max_length=120, blank=True, null=True, db_index=True)
+    payment_method_type = models.CharField(max_length=40, blank=True, null=True)
+    razorpay_payment_id = models.CharField(max_length=100, blank=True, null=True)
+    razorpay_signature = models.CharField(max_length=255, blank=True, null=True)
+    monthly_amount = models.DecimalField(max_digits=12, decimal_places=2)
+    frequency = models.CharField(max_length=20, default='monthly')
+    duration_months = models.PositiveIntegerField(default=12)
+    donation_day = models.PositiveIntegerField(default=5)
+    start_at = models.DateTimeField(null=True, blank=True)
+    end_at = models.DateTimeField(null=True, blank=True)
+    next_debit_at = models.DateTimeField(null=True, blank=True)
+    reference = models.TextField(blank=True, null=True)
+    want_80g = models.BooleanField(default=False)
+    place_of_donation = models.CharField(max_length=200, blank=True, null=True)
+    authorization_status = models.CharField(max_length=30, choices=AUTH_STATUS_CHOICES, default='pending', db_index=True)
+    status = models.CharField(max_length=30, choices=STATUS_CHOICES, default='created', db_index=True)
+    paid_count = models.PositiveIntegerField(default=0)
+    remaining_count = models.PositiveIntegerField(default=0)
+    failed_count = models.PositiveIntegerField(default=0)
+    short_url = models.URLField(max_length=500, blank=True, null=True)
+    last_error_code = models.CharField(max_length=100, blank=True, null=True)
+    last_error_description = models.TextField(blank=True, null=True)
+    paused_at = models.DateTimeField(null=True, blank=True)
+    cancelled_at = models.DateTimeField(null=True, blank=True)
+    created_by = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, blank=True, related_name='created_mandates')
+    created_at = models.DateTimeField(auto_now_add=True, db_index=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ['-created_at']
+
+    @property
+    def is_pause_resume_supported(self):
+        return (self.payment_method_type or '').strip().lower() in {'upi', 'card'}
+
+    def __str__(self):
+        return f"Mandate {self.subscription_id} - {self.donor} (₹{self.monthly_amount}/mo, {self.status})"
+
+
+class DonationMandateInstallment(models.Model):
+    """Tracks every recurring debit / payment attempt associated with a DonationMandate."""
+
+    STATUS_CHOICES = [
+        ('created', 'Created'),
+        ('authorized', 'Authorized'),
+        ('captured', 'Captured'),
+        ('failed', 'Failed'),
+        ('refunded', 'Refunded'),
+    ]
+
+    mandate = models.ForeignKey(DonationMandate, on_delete=models.CASCADE, related_name='installments')
+    donor = models.ForeignKey('DonorVolunteer', on_delete=models.PROTECT, related_name='mandate_installments')
+    donation = models.OneToOneField(
+        'Donation', on_delete=models.SET_NULL, null=True, blank=True, related_name='mandate_installment'
+    )
+    installment_number = models.PositiveIntegerField(default=1)
+    razorpay_payment_id = models.CharField(max_length=120, unique=True, db_index=True)
+    razorpay_invoice_id = models.CharField(max_length=120, blank=True, null=True)
+    amount = models.DecimalField(max_digits=12, decimal_places=2)
+    currency = models.CharField(max_length=10, default='INR')
+    status = models.CharField(max_length=30, choices=STATUS_CHOICES, default='created', db_index=True)
+    payment_method = models.CharField(max_length=40, blank=True, null=True)
+    failure_code = models.CharField(max_length=100, blank=True, null=True)
+    failure_reason = models.TextField(blank=True, null=True)
+    paid_at = models.DateTimeField(null=True, blank=True)
+    webhook_event_id = models.CharField(max_length=150, blank=True, null=True)
+    created_at = models.DateTimeField(auto_now_add=True, db_index=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ['-created_at']
+
+    def __str__(self):
+        return f"Installment #{self.installment_number} ({self.razorpay_payment_id}) - {self.status}"
+
+
+class RazorpayWebhookEvent(models.Model):
+    """Idempotent audit log of verified Razorpay webhook deliveries (never stores secrets)."""
+
+    STATUS_CHOICES = [
+        ('processed', 'Processed'),
+        ('ignored', 'Ignored'),
+        ('failed', 'Failed'),
+    ]
+
+    event_id = models.CharField(max_length=180, unique=True, db_index=True)
+    event_type = models.CharField(max_length=80, db_index=True)
+    subscription_id = models.CharField(max_length=120, blank=True, null=True, db_index=True)
+    razorpay_payment_id = models.CharField(max_length=120, blank=True, null=True, db_index=True)
+    status = models.CharField(max_length=30, choices=STATUS_CHOICES, default='processed')
+    payload_summary = models.JSONField(default=dict, blank=True)
+    error_message = models.TextField(blank=True, null=True)
+    received_at = models.DateTimeField(auto_now_add=True, db_index=True)
+
+    class Meta:
+        ordering = ['-received_at']
+
+    def __str__(self):
+        return f"Webhook {self.event_type} ({self.event_id}) [{self.status}]"

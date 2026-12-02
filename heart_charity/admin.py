@@ -1,5 +1,17 @@
 from django.contrib import admin
-from .models import DonationBox, Employee, OwnerDetail, Donation, DonorVolunteer, Lookup, LookupType
+from .models import (
+    DonationBox,
+    Employee,
+    OwnerDetail,
+    Donation,
+    DonorVolunteer,
+    Lookup,
+    LookupType,
+    DonationMandate,
+    DonationMandateInstallment,
+    RazorpaySubscriptionPlan,
+    RazorpayWebhookEvent,
+)
 
 
 @admin.register(DonationBox)
@@ -39,9 +51,6 @@ class DonationBoxAdmin(admin.ModelAdmin):
     def get_owner_name(self, obj):
         if obj.owner_detail:
             return str(obj.owner_detail)
-        first_owner = obj.box_owner_details.filter(is_deleted=False).first() or obj.box_owner_details.first()
-        if first_owner:
-            return str(first_owner)
         return '—'
 
 
@@ -54,6 +63,76 @@ class EmployeeAdmin(admin.ModelAdmin):
 
 @admin.register(OwnerDetail)
 class OwnerDetailAdmin(admin.ModelAdmin):
-    list_display = ('id', 'business_name', 'first_name', 'last_name', 'contact_number', 'donor_box', 'is_deleted')
+    list_display = ('id', 'business_name', 'first_name', 'last_name', 'contact_number', 'is_deleted')
     search_fields = ('business_name', 'first_name', 'last_name', 'contact_number', 'pan_number')
     list_filter = ('is_deleted', 'city', 'state')
+
+
+@admin.register(RazorpaySubscriptionPlan)
+class RazorpaySubscriptionPlanAdmin(admin.ModelAdmin):
+    list_display = ('plan_id', 'amount_paise', 'period', 'interval', 'razorpay_key_id', 'created_at')
+    search_fields = ('plan_id', 'razorpay_key_id')
+
+
+@admin.register(DonationMandate)
+class DonationMandateAdmin(admin.ModelAdmin):
+    list_display = (
+        'subscription_id',
+        'donor',
+        'monthly_amount',
+        'duration_months',
+        'donation_day',
+        'authorization_status',
+        'status',
+        'paid_count',
+        'remaining_count',
+        'failed_count',
+        'start_at',
+        'next_debit_at',
+        'created_at',
+    )
+    list_filter = ('status', 'authorization_status', 'duration_months', 'donation_day', 'want_80g', 'payment_method_type')
+    search_fields = (
+        'subscription_id',
+        'plan_id',
+        'razorpay_customer_id',
+        'mandate_id',
+        'razorpay_payment_id',
+        'donor__first_name',
+        'donor__last_name',
+        'donor__contact_number',
+        'donor__email',
+    )
+    raw_id_fields = ('donor', 'created_by')
+
+
+@admin.register(DonationMandateInstallment)
+class DonationMandateInstallmentAdmin(admin.ModelAdmin):
+    list_display = (
+        'installment_number',
+        'mandate',
+        'donor',
+        'razorpay_payment_id',
+        'amount',
+        'status',
+        'payment_method',
+        'paid_at',
+        'created_at',
+    )
+    list_filter = ('status', 'payment_method')
+    search_fields = (
+        'razorpay_payment_id',
+        'razorpay_invoice_id',
+        'mandate__subscription_id',
+        'donor__first_name',
+        'donor__last_name',
+    )
+    raw_id_fields = ('mandate', 'donor', 'donation')
+
+
+@admin.register(RazorpayWebhookEvent)
+class RazorpayWebhookEventAdmin(admin.ModelAdmin):
+    list_display = ('event_type', 'event_id', 'subscription_id', 'razorpay_payment_id', 'status', 'received_at')
+    list_filter = ('status', 'event_type')
+    search_fields = ('event_id', 'event_type', 'subscription_id', 'razorpay_payment_id')
+    readonly_fields = ('received_at',)

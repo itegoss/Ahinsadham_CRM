@@ -1336,6 +1336,10 @@
             wrapper.classList.toggle('collapsed');
             const isCollapsed = wrapper.classList.contains('collapsed');
             localStorage.setItem('gcpSidebarCollapsed', isCollapsed ? 'true' : 'false');
+            const dContainer = document.querySelector('.dashboard-container');
+            if (dContainer) {
+              dContainer.classList.toggle('sidebar-collapsed', isCollapsed);
+            }
           }
         } else if (globalDrawer) {
           const isOpen = globalDrawer.classList.toggle('mobile-show');

@@ -1,6 +1,6 @@
 from django.urls import include, path
 from django.contrib.sitemaps.views import sitemap
-from . import views
+from . import ach_views, views
 from .sitemaps import AhinsadhamStaticSitemap
 from .views import (
     donation_view,
@@ -41,6 +41,7 @@ urlpatterns = [
     path('add_employee/', views.add_employee, name='add_employee'),
     path('edit_employee/<int:id>/', views.edit_employee, name='edit_employee'),
     path('delete_employee/<int:id>/', views.delete_employee, name='delete_employee'),
+    path('search_employee/', views.search_employee, name='search_employee'),
     path('add_donor_volunteer/', views.add_donor_volunteer, name='add_donor_volunteer'),
     path('adddonation',views.adddonation,name='adddonation'),
     path('donation-list/', views.donation_list, name='donation-list'),
@@ -78,6 +79,7 @@ urlpatterns = [
     path("delete-donor/<int:donor_id>/", views.delete_donor_volunteer, name="delete_donor_volunteer"),
     path("delete-donation/<int:donation_id>/", views.delete_donation, name="delete_donation"),
     path('danpeti/donation/<str:box_id>/', views.add_donation_payment, name='danpeti_donation_form'),
+    path('danpeti/qr/download/<str:box_id>/', views.download_box_qr, name='download_box_qr'),
     path('danpeti/create-order/', views.danpeti_create_order, name='danpeti_create_order'),
     path('danpeti/verify-payment/', views.danpeti_verify_payment, name='danpeti_verify_payment'),
     path('danpeti/payment-failure/', views.danpeti_payment_failure, name='danpeti_payment_failure'),
@@ -123,6 +125,11 @@ urlpatterns = [
     path('payment/verify/', payment_verify, name='payment_verify'),
     path('payment/success/', payment_success, name='payment_success'),
     path('payment/failed/', payment_failed, name='payment_failed'),
+    path('razorpay/webhook/', views.razorpay_webhook, name='razorpay_webhook'),
+    path('ach/mandates/', ach_views.ach_mandate_list, name='ach_mandate_list'),
+    path('ach/mandates/create/', ach_views.ach_mandate_create, name='ach_mandate_create'),
+    path('ach/mandates/<int:mandate_id>/', ach_views.ach_mandate_detail, name='ach_mandate_detail'),
+    path('ach/mandates/<int:mandate_id>/action/', ach_views.ach_mandate_action, name='ach_mandate_action'),
     path('schemes/', schemes_view, name='schemes'),
     path('auth/', include('social_django.urls', namespace='social')),
     path('donor-autocomplete-ajax/', views.donor_autocomplete_ajax, name='donor_autocomplete_ajax')

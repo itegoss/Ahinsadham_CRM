@@ -812,7 +812,7 @@
       <div class="form-grid-2" style="margin-top: 18px;">
           <div class="form-group">
               <label for="mobileNumber">Mobile Number <span class="req-star">*</span></label>
-              <input type="tel" id="mobileNumber" name="mobile_number" required maxlength="10" pattern="[0-9]{10}" placeholder="10-digit mobile number" value="{{ form_data.mobile_number|default:'' }}" oninput="this.value = this.value.replace(/[^0-9]/g, '')">
+              <input type="tel" id="mobileNumber" name="mobile_number" required maxlength="16" placeholder="10-digit mobile number" value="{{ form_data.mobile_number|default:'' }}">
               <div class="helper-text whatsapp-helper">
                   <i class="bi bi-whatsapp"></i> Provide WhatsApp number to receive receipts
               </div>
@@ -909,7 +909,6 @@
       </div>
 
       <div class="btn-group">
-          <input type="hidden" name="transaction_id" id="transaction_id" value="{{ form_data.transaction_id|default:'' }}">
           <button type="button" id="saveBtn" class="btn btn-submit">
               <i class="bi bi-check-circle"></i> Save
           </button>
@@ -1009,7 +1008,11 @@ function updateOpenedByContact() {
     if (!openedBySelect || !openedByContact) return;
     const selectedOpt = openedBySelect.options[openedBySelect.selectedIndex];
     const contact = selectedOpt ? (selectedOpt.getAttribute("data-contact") || "") : "";
-    openedByContact.value = contact;
+    let digits = contact.replace(/[^0-9]/g, '');
+    if (digits.length >= 10) {
+        digits = digits.slice(-10);
+    }
+    openedByContact.value = digits || contact;
 }
 
 if (openedBySelect) {
@@ -1120,7 +1123,9 @@ function autoFillFromSelectedBox() {
                 ownerLastName.dataset.autofilled = "true";
             }
             if (!mobileInput.value || mobileInput.dataset.autofilled === "true") {
-                mobileInput.value = info.mobile_number || "";
+                let m = (info.mobile_number || "").replace(/[^0-9]/g, '');
+                if (m.length >= 10) m = m.slice(-10);
+                mobileInput.value = m;
                 mobileInput.dataset.autofilled = "true";
             }
             if (!panInput.value || panInput.dataset.autofilled === "true") {
@@ -1144,6 +1149,26 @@ boxSelect.addEventListener("change", autoFillFromSelectedBox);
         });
     }
 });
+
+// Auto-strip +91 and non-digits when typing or pasting into Mobile Number
+if (mobileInput) {
+    mobileInput.addEventListener("input", function () {
+        let val = this.value.replace(/[^0-9]/g, '');
+        if (val.length > 10 && (val.startsWith('91') || this.value.includes('+91'))) {
+            val = val.slice(-10);
+        }
+        if (val.length > 10) {
+            val = val.slice(0, 10);
+        }
+        this.value = val;
+    });
+    mobileInput.addEventListener("blur", function () {
+        let val = this.value.replace(/[^0-9]/g, '');
+        if (val.length >= 10) {
+            this.value = val.slice(-10);
+        }
+    });
+}
 
 // --- 3. PAN Card Logic (Conditional) ---
 // PAN is mandatory when: Amount > 5000 OR 80G benefit checkbox is selected.
@@ -1251,8 +1276,10 @@ function validateForm() {
         }
     }
 
-    // Mobile Number (Must be 10 digits)
-    const mobile = mobileInput.value.replace(/[^0-9]/g, '');
+    // Mobile Number (Must be 10 digits, auto-strip +91 / country code)
+    const rawMobile = mobileInput.value.replace(/[^0-9]/g, '');
+    const mobile = rawMobile.length >= 10 ? rawMobile.slice(-10) : rawMobile;
+    mobileInput.value = mobile;
     if (!mobile || mobile.length !== 10) {
         showError("mobileNumberError", mobileInput, "Valid 10-digit Mobile / WhatsApp number is mandatory.");
         isValid = false;
@@ -1346,7 +1373,7 @@ function validateForm() {
 function togglePaymentFields() {
     const paymentFields = document.querySelectorAll(".payment-field");
     if (!paymentSelect || paymentFields.length === 0) return;
-    const showFor = ["cheque", "neft", "rtgs", "bank transfer"];
+    const showFor = ["cheque", "check", "neft", "rtgs", "upi", "bank transfer", "dd"];
     const selectedText = paymentSelect.options[paymentSelect.selectedIndex] ? paymentSelect.options[paymentSelect.selectedIndex].text.trim().toLowerCase() : "";
     paymentFields.forEach(el => {
         el.style.display = showFor.some(kw => selectedText.includes(kw)) ? "grid" : "none";
@@ -1564,11 +1591,9 @@ function openOtpModal(data) {
     otpError.style.display = "none";
     otpError.textContent = "";
 
-    if (data.otp_debug) {
-        debugNote.innerHTML = `<span style="background: #fef3c7; color: #92400e; padding: 4px 8px; border-radius: 6px; font-weight: 600;"><i class="bi bi-info-circle"></i> Test OTP: ${data.otp_debug}</span>`;
-        debugNote.style.display = "block";
-    } else {
+    if (debugNote) {
         debugNote.style.display = "none";
+        debugNote.innerHTML = "";
     }
 
     // Clear digit inputs

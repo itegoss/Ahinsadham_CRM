@@ -674,3 +674,67 @@ class WhatsAppOTPLoginTests(TestCase):
         self.assertFalse(mobile_auth_user.is_staff)
         self.assertNotEqual(mobile_auth_user.email, "sangalevarsha04@gmail.com")
         self.assertEqual(mobile_auth_user.userrole.mobile_number, mob_user)
+
+    # --------------------------------------------------------------------------
+    # 20. Danpeti Donation Box Opening WhatsApp OTP via 11za Cloud API
+    # --------------------------------------------------------------------------
+    @patch("heart_charity.whatsapp_service.send_login_otp_whatsapp")
+    def test_20_send_whatsapp_otp_calls_11za_service(self, mock_wa):
+        mock_wa.return_value = {"success": True, "message_id": "wa_danpeti_1"}
+        from heart_charity.views import send_whatsapp_otp
+        res = send_whatsapp_otp("+91 93094 12279", "123456", person_name="Varsha Sangale")
+        self.assertTrue(res["success"])
+        self.assertTrue(res["sent"])
+        self.assertEqual(res["phone"], "9309412279")
+        mock_wa.assert_called_once_with(
+            phone="9309412279",
+            otp="123456",
+            person_name="Varsha Sangale",
+            tags="danpeti_owner_otp"
+        )
+
+    @patch("heart_charity.views.send_whatsapp_otp")
+    def test_21_danpeti_send_owner_otp_success_no_debug_otp(self, mock_send_wa):
+        mock_send_wa.return_value = {"success": True, "sent": True, "phone": "9309412279", "otp": "654321"}
+        from heart_charity.models import Employee
+        emp = Employee.objects.create(
+            first_name="Varsha",
+            last_name="Sangale",
+            contact_number="+919309412279",
+            is_deleted=False
+        )
+
+        res = self.client.post(
+            reverse("danpeti_send_owner_otp"),
+            {"opened_by": emp.id},
+            HTTP_X_REQUESTED_WITH="XMLHttpRequest"
+        )
+        self.assertEqual(res.status_code, 200)
+        data = res.json()
+        self.assertTrue(data["success"])
+        self.assertIsNone(data["otp_debug"])  # No on-screen test OTP
+        self.assertEqual(data["employee_name"], "Varsha Sangale")
+        self.assertEqual(data["masked_phone"], "+91 ******2279")
+        self.assertIn("danpeti_owner_otp", self.client.session)
+        self.assertEqual(self.client.session["danpeti_owner_otp"]["phone"], "9309412279")
+
+    @patch("heart_charity.views.send_whatsapp_otp")
+    def test_22_danpeti_send_owner_otp_failure_returns_502(self, mock_send_wa):
+        mock_send_wa.return_value = {"success": False, "sent": False, "error": "11za API failure"}
+        from heart_charity.models import Employee
+        emp = Employee.objects.create(
+            first_name="Varsha",
+            last_name="Sangale",
+            contact_number="9309412279",
+            is_deleted=False
+        )
+
+        res = self.client.post(
+            reverse("danpeti_send_owner_otp"),
+            {"opened_by": emp.id},
+            HTTP_X_REQUESTED_WITH="XMLHttpRequest"
+        )
+        self.assertEqual(res.status_code, 502)
+        data = res.json()
+        self.assertFalse(data["success"])
+        self.assertIn("WhatsApp OTP delivery failed", data["error"])

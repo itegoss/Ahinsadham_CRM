@@ -1,0 +1,684 @@
+{% extends "base.html" %}
+{% load custom_tags %}
+{% block title %}Edit Employee{% endblock %}
+{% block content %}
+<style>
+.form-page-container {
+    max-width: 1200px;
+    margin: 0 auto;
+}
+
+.form-page-header {
+    background: transparent;
+    margin-bottom: 24px;
+}
+
+.form-page-title {
+    color: #065F46;
+    font-weight: 700;
+    font-size: 1.65rem;
+    margin-bottom: 4px;
+    text-align: center;
+}
+
+.form-page-subtitle {
+    color: #64748b;
+    font-size: 0.92rem;
+    margin: 0;
+    text-align: center;
+}
+
+.row {
+    display: flex !important;
+    flex-wrap: wrap !important;
+}
+
+.form-card {
+    background: #ffffff;
+    border-radius: 12px;
+    border: 1px solid #d1fae5;
+    box-shadow: 0 4px 18px rgba(6, 78, 59, 0.05);
+    margin-bottom: 20px;
+    overflow: hidden;
+    transition: box-shadow 0.25s ease, border-color 0.25s ease;
+}
+
+.form-card:hover {
+    box-shadow: 0 6px 24px rgba(6, 78, 59, 0.08);
+}
+
+.accordion-card-header {
+    padding: 18px 28px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    cursor: pointer;
+    user-select: none;
+    background: #ffffff;
+    transition: background-color 0.2s ease, border-color 0.2s ease;
+}
+
+.accordion-card-header:hover {
+    background-color: #f7fdf9;
+}
+
+.accordion-card-title {
+    font-size: 1.12rem;
+    font-weight: 700;
+    color: #065F46;
+    margin: 0;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+}
+
+.accordion-chevron-icon {
+    font-size: 0.95rem;
+    color: #047857;
+    transition: transform 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+.form-card.is-open .accordion-card-header {
+    border-bottom: 1.5px solid #ecfdf5;
+    background-color: #fbfdfc;
+}
+
+.form-card.is-open .accordion-chevron-icon {
+    transform: rotate(180deg);
+}
+
+.accordion-card-content {
+    padding: 24px 28px 28px 28px;
+    display: none;
+}
+
+.form-card.is-open .accordion-card-content {
+    display: block;
+}
+
+.form-label {
+    font-weight: 600;
+    font-size: 0.88rem;
+    color: #1e293b;
+    margin-bottom: 6px;
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    min-height: 22px;
+}
+
+.req-star {
+    color: #dc2626;
+    font-weight: 700;
+}
+
+.form-control, .form-select {
+    border: 1.5px solid #cbd5e1;
+    border-radius: 8px;
+    padding: 8px 12px;
+    font-size: 0.92rem;
+    color: #0f172a;
+    background-color: #ffffff;
+    width: 100%;
+    height: 42px;
+    box-sizing: border-box;
+    transition: border-color 0.2s, box-shadow 0.2s;
+}
+
+.form-control:focus, .form-select:focus {
+    border-color: #047857 !important;
+    box-shadow: 0 0 0 3px rgba(4, 120, 87, 0.15) !important;
+    outline: none;
+}
+
+.custom-phone-group {
+    display: flex !important;
+    align-items: stretch !important;
+    width: 100% !important;
+    height: 42px !important;
+    gap: 0 !important;
+    margin: 0 !important;
+    padding: 0 !important;
+}
+
+.custom-phone-group .country-code-select {
+    width: 88px !important;
+    min-width: 88px !important;
+    max-width: 88px !important;
+    flex: 0 0 88px !important;
+    border: 1.5px solid #cbd5e1 !important;
+    border-right: none !important;
+    border-top-left-radius: 8px !important;
+    border-bottom-left-radius: 8px !important;
+    border-top-right-radius: 0 !important;
+    border-bottom-right-radius: 0 !important;
+    background-color: #f8fafc !important;
+    font-weight: 600 !important;
+    font-size: 0.9rem !important;
+    color: #1e293b !important;
+    padding: 8px 6px 8px 10px !important;
+    height: 42px !important;
+    margin: 0 !important;
+    box-sizing: border-box !important;
+    cursor: pointer !important;
+}
+
+.custom-phone-group .form-control {
+    flex: 1 1 auto !important;
+    border: 1.5px solid #cbd5e1 !important;
+    border-top-left-radius: 0 !important;
+    border-bottom-left-radius: 0 !important;
+    border-top-right-radius: 8px !important;
+    border-bottom-right-radius: 8px !important;
+    height: 42px !important;
+    margin: 0 !important;
+    box-sizing: border-box !important;
+}
+
+.name-grid-row {
+    display: grid;
+    grid-template-columns: 110px 1fr 1fr 1fr;
+    gap: 16px;
+    align-items: flex-start;
+}
+
+@media (max-width: 768px) {
+    .name-grid-row {
+        grid-template-columns: 1fr;
+    }
+}
+
+.form-actions-bar {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 14px;
+    margin-top: 20px;
+    margin-bottom: 40px;
+    padding: 8px 4px;
+}
+
+.btn-submit {
+    background: linear-gradient(135deg, #0d7a34 0%, #10B981 100%) !important;
+    color: #ffffff !important;
+    font-weight: 600;
+    font-size: 0.95rem;
+    padding: 10px 32px;
+    border-radius: 8px;
+    border: none;
+    box-shadow: 0 4px 14px rgba(13, 122, 52, 0.28);
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    transition: all 0.2s ease;
+    cursor: pointer;
+}
+
+.btn-submit:hover {
+    transform: translateY(-1px);
+    box-shadow: 0 6px 18px rgba(13, 122, 52, 0.35);
+}
+
+.back-btn {
+    background: #ffffff;
+    color: #475569;
+    font-weight: 600;
+    font-size: 0.95rem;
+    padding: 9px 24px;
+    border-radius: 8px;
+    border: 1.5px solid #cbd5e1;
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    text-decoration: none;
+    transition: all 0.2s ease;
+}
+
+.back-btn:hover {
+    background: #f1f5f9;
+    color: #1e293b;
+    border-color: #94a3b8;
+}
+
+.current-img-preview {
+    margin-top: 8px;
+    display: inline-block;
+}
+
+.current-img-preview img {
+    width: 110px;
+    height: auto;
+    border-radius: 6px;
+    border: 1px solid #cbd5e1;
+    padding: 3px;
+}
+</style>
+
+<div class="container form-page-container mt-4 mb-5">
+    <div class="position-relative text-center mb-4 form-page-header">
+        <h3 class="form-page-title text-center">Edit Employee</h3>
+        <p class="form-page-subtitle text-center">
+            Update record #{{ employee.id }}{% if employee.first_name or employee.last_name %} - {{ employee.first_name|default:'' }} {{ employee.last_name|default:'' }}{% endif %}
+        </p>
+        <hr style="width: 50%; margin: 16px auto; border: 0; border-top: 2px solid #ccc;">
+        <div class="position-absolute end-0 top-50 translate-middle-y d-none d-sm-block">
+            <button type="button" class="btn btn-sm btn-outline-success" id="toggleAllSectionsBtn" style="font-weight: 600; border-radius: 8px; font-size: 0.85rem; padding: 7px 16px;">
+                <i class="fa-solid fa-layer-group me-1"></i> <span id="toggleAllText">Collapse All</span>
+            </button>
+        </div>
+    </div>
+
+    <form method="POST" enctype="multipart/form-data" id="editEmployeeForm">
+        {% csrf_token %}
+
+        <!-- 1. PERSONAL DETAILS -->
+        <div class="form-card is-open" id="personalDetailsCard">
+            <div class="accordion-card-header" onclick="toggleAccordion(this)">
+                <h5 class="accordion-card-title">
+                    <i class="fa-solid fa-user text-success"></i> Personal Details
+                </h5>
+                <i class="fa-solid fa-chevron-down accordion-chevron-icon"></i>
+            </div>
+            <div class="accordion-card-content">
+                <div class="name-grid-row mb-4">
+                    <div>
+                        <label class="form-label">Sal.</label>
+                        <select name="salutation" class="form-select">
+                            <option value="">—</option>
+                            <option value="Mr." {% if employee.salutation == "Mr." %}selected{% endif %}>Mr.</option>
+                            <option value="Mrs." {% if employee.salutation == "Mrs." %}selected{% endif %}>Mrs.</option>
+                            <option value="Ms." {% if employee.salutation == "Ms." %}selected{% endif %}>Ms.</option>
+                            <option value="Shri" {% if employee.salutation == "Shri" %}selected{% endif %}>Shri</option>
+                            <option value="Smt." {% if employee.salutation == "Smt." %}selected{% endif %}>Smt.</option>
+                            <option value="Kumari" {% if employee.salutation == "Kumari" %}selected{% endif %}>Kumari</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label class="form-label">First Name <span class="req-star">*</span></label>
+                        <input type="text" name="first_name" class="form-control" value="{{ employee.first_name|default:'' }}" placeholder="Enter first name" oninput="this.value = this.value.replace(/[^A-Za-z ]/g, '')" required>
+                    </div>
+                    <div>
+                        <label class="form-label">Middle Name</label>
+                        <input type="text" name="middle_name" class="form-control" value="{{ employee.middle_name|default:'' }}" placeholder="Enter middle name" oninput="this.value = this.value.replace(/[^A-Za-z ]/g, '')">
+                    </div>
+                    <div>
+                        <label class="form-label">Last Name <span class="req-star">*</span></label>
+                        <input type="text" name="last_name" class="form-control" value="{{ employee.last_name|default:'' }}" placeholder="Enter last name" oninput="this.value = this.value.replace(/[^A-Za-z ]/g, '')" required>
+                    </div>
+                </div>
+
+                <div class="row g-3 mb-4">
+                    <div class="col-md-6">
+                        <label class="form-label">Gender</label>
+                        <select name="gender" class="form-select">
+                            <option value="">Select</option>
+                            <option value="Male" {% if employee.gender|default:''|lower == "male" %}selected{% endif %}>Male</option>
+                            <option value="Female" {% if employee.gender|default:''|lower == "female" %}selected{% endif %}>Female</option>
+                            <option value="Other" {% if employee.gender|default:''|lower == "other" %}selected{% endif %}>Other</option>
+                            <option value="Do Not Provide" {% if employee.gender|default:''|lower == "do not provide" %}selected{% endif %}>Do Not Provide</option>
+                        </select>
+                    </div>
+                    <div class="col-md-6">
+                        <label class="form-label">Blood Group</label>
+                        <select name="blood_group" class="form-select text-dark">
+                            <option value="">Select</option>
+                            {% for bg, val in blood_groups %}
+                                <option value="{{ bg }}" {% if employee.blood_group == bg %}selected{% endif %}>{{ bg }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                </div>
+
+                <div class="row g-3 mb-4">
+                    <div class="col-md-4">
+                        <label class="form-label">Contact Number <span class="req-star">*</span></label>
+                        <div class="custom-phone-group">
+                            <select class="country-code-select" name="contact_country_code" required>
+                                <option value="+91" selected>+91</option>
+                                <option value="+1">+1</option>
+                                <option value="+44">+44</option>
+                                <option value="+971">+971</option>
+                                <option value="+61">+61</option>
+                                <option value="+65">+65</option>
+                            </select>
+                            <input type="text" name="contact_number" class="form-control" value="" placeholder="Enter phone number" maxlength="10" oninput="this.value = this.value.replace(/[^0-9]/g, '')" required>
+                        </div>
+                    </div>
+
+                    <div class="col-md-4">
+                        <div class="d-flex justify-content-between align-items-center" style="min-height: 22px; margin-bottom: 6px;">
+                            <label class="form-label mb-0">WhatsApp Number</label>
+                            <label class="form-check-label text-muted d-flex align-items-center gap-1" for="different_whatsapp" style="font-size: 0.8rem; cursor: pointer; user-select: none;">
+                                <input class="form-check-input mt-0" type="checkbox" id="different_whatsapp" style="cursor: pointer;">
+                                <span>Different number</span>
+                            </label>
+                        </div>
+                        <div class="custom-phone-group">
+                            <select class="country-code-select" name="whatsapp_country_code">
+                                <option value="+91" selected>+91</option>
+                                <option value="+1">+1</option>
+                                <option value="+44">+44</option>
+                                <option value="+971">+971</option>
+                                <option value="+61">+61</option>
+                                <option value="+65">+65</option>
+                            </select>
+                            <input type="text" name="whatsapp_number" class="form-control" value="" maxlength="10" pattern="[0-9]{10}" placeholder="Enter whatsapp number" oninput="this.value = this.value.replace(/[^0-9]/g, '')">
+                        </div>
+                    </div>
+
+                    <div class="col-md-4">
+                        <label class="form-label">Email</label>
+                        <input type="email" name="email" class="form-control" value="{{ employee.email|default:'' }}" placeholder="Enter email address">
+                    </div>
+                </div>
+
+                <div class="row g-3 mb-2">
+                    <div class="col-md-4">
+                        <label class="form-label">Date of Birth</label>
+                        <input type="date" name="date_of_birth" id="date_of_birth" class="form-control" value="{{ employee.date_of_birth|date:'Y-m-d' }}">
+                    </div>
+                    <div class="col-md-4">
+                        <label class="form-label">Age</label>
+                        <input type="number" name="age" id="age" class="form-control" style="background-color: #f8fafc;" value="{{ employee.age|default:'' }}" placeholder="Age" readonly>
+                    </div>
+                    <div class="col-md-4">
+                        <label class="form-label">Native Place</label>
+                        <input type="text" name="native_place" class="form-control" value="{{ employee.native_place|default:'' }}" placeholder="Enter native place">
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- 2. EMPLOYMENT DETAILS -->
+        <div class="form-card is-open" id="occupationDetailsCard">
+            <div class="accordion-card-header" onclick="toggleAccordion(this)">
+                <h5 class="accordion-card-title">
+                    <i class="fa-solid fa-briefcase text-success"></i> Employment Details
+                </h5>
+                <i class="fa-solid fa-chevron-down accordion-chevron-icon"></i>
+            </div>
+            <div class="accordion-card-content">
+                <div class="row g-3 mb-2">
+                    <div class="col-md-4">
+                        <label class="form-label">Department</label>
+                        <select name="department" class="form-select">
+                            <option value="">Select</option>
+                            {% for item in departments %}
+                                <option value="{{ item.id }}" {% if employee.department_id == item.id %}selected{% endif %}>{{ item.lookup_name }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                    <div class="col-md-4">
+                        <label class="form-label">Designation</label>
+                        <select name="designation" class="form-select">
+                            <option value="">Select</option>
+                            {% for item in designations %}
+                                <option value="{{ item.id }}" {% if employee.designation_id == item.id %}selected{% endif %}>{{ item.lookup_name }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                    <div class="col-md-4">
+                        <label class="form-label">Position</label>
+                        <select name="position" class="form-select">
+                            <option value="">Select</option>
+                            {% for item in positions %}
+                                <option value="{{ item.id }}" {% if employee.position_id == item.id %}selected{% endif %}>{{ item.lookup_name }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- 3. ADDRESS DETAILS -->
+        <div class="form-card is-open" id="addressDetailsCard">
+            <div class="accordion-card-header" onclick="toggleAccordion(this)">
+                <h5 class="accordion-card-title">
+                    <i class="fa-solid fa-location-dot text-success"></i> Address Details
+                </h5>
+                <i class="fa-solid fa-chevron-down accordion-chevron-icon"></i>
+            </div>
+            <div class="accordion-card-content">
+                <div class="row g-3 mb-3">
+                    <div class="col-md-6">
+                        <label class="form-label">Address Line 1</label>
+                        <input type="text" name="address_line_1" id="address_line_1" class="form-control" value="{{ employee.address|default:'' }}" placeholder="House/Flat/Shop no., Building, Street">
+                    </div>
+                    <div class="col-md-6">
+                        <label class="form-label">Address Line 2</label>
+                        <input type="text" name="address_line_2" id="address_line_2" class="form-control" value="" placeholder="Landmark, locality">
+                    </div>
+                </div>
+                <div class="row g-3 mb-3">
+                    <div class="col-md-4">
+                        <label class="form-label">Area/Town</label>
+                        <input type="text" name="area" class="form-control" value="{{ employee.area|default:'' }}" placeholder="Borivali/Vashi/Bhujpur">
+                    </div>
+                    <div class="col-md-4">
+                        <label class="form-label">Postal / ZIP Code</label>
+                        <input type="text" name="postal_code" class="form-control" value="{{ employee.postal_code|default:'' }}" placeholder="Enter postal code" oninput="this.value = this.value.replace(/[^0-9]/g, '')" maxlength="6">
+                    </div>
+                    <div class="col-md-4">
+                        <label class="form-label">City</label>
+                        <select id="city" name="city" class="form-select" data-selected-city="{{ employee.city|default:'' }}" {% if not employee.city and not employee.state %}disabled{% endif %}>
+                            {% if employee.city %}<option value="{{ employee.city }}" selected>{{ employee.city }}</option>{% else %}<option value="">Select State first</option>{% endif %}
+                        </select>
+                    </div>
+                </div>
+                <div class="row g-3 mb-2">
+                    <div class="col-md-6">
+                        <label class="form-label">Country</label>
+                        <select id="country" name="country" class="form-select" data-selected-country="{{ employee.country|default:'India' }}">
+                            {% if employee.country %}<option value="{{ employee.country }}" selected>{{ employee.country }}</option>{% else %}<option value="India" selected>India</option>{% endif %}
+                        </select>
+                    </div>
+                    <div class="col-md-6" id="stateDropdownBox">
+                        <label class="form-label">State</label>
+                        <select id="state" name="state" class="form-select" data-selected-state="{{ employee.state|default:'' }}">
+                            {% if employee.state %}<option value="{{ employee.state }}" selected>{{ employee.state }}</option>{% else %}<option value="">Select State</option>{% endif %}
+                        </select>
+                    </div>
+                    <div class="col-md-6" id="stateTextboxBox" style="display: none;">
+                        <label class="form-label">State</label>
+                        <input type="text" id="state_text" name="state_text" class="form-control" value="{{ employee.state|default:'' }}" placeholder="Enter State">
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- 4. ID & PAN DETAILS -->
+        <div class="form-card is-open" id="idPanDetailsCard">
+            <div class="accordion-card-header" onclick="toggleAccordion(this)">
+                <h5 class="accordion-card-title">
+                    <i class="fa-solid fa-address-card text-success"></i> ID & PAN Details
+                </h5>
+                <i class="fa-solid fa-chevron-down accordion-chevron-icon"></i>
+            </div>
+            <div class="accordion-card-content">
+                <div class="row g-3 mb-3">
+                    <div class="col-md-4">
+                        <label class="form-label">ID Type</label>
+                        <select name="id_type" class="form-select">
+                            <option value="">Select</option>
+                            {% for item in id_type_options %}
+                                <option value="{{ item.id }}" {% if employee.id_type_id == item.id %}selected{% endif %}>{{ item.lookup_name }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                    <div class="col-md-4">
+                        <label class="form-label">ID Number</label>
+                        <input type="text" name="id_number" class="form-control" value="{{ employee.id_number|default:'' }}" placeholder="Enter ID number">
+                    </div>
+                    <div class="col-md-4">
+                        <label class="form-label">Upload ID Proof</label>
+                        <input type="file" name="id_proof_image" class="form-control">
+                        {% if employee.id_proof_image %}
+                        <div class="current-img-preview">
+                            <a href="{{ employee.id_proof_image|safe_url }}" target="_blank">
+                                <img src="{{ employee.id_proof_image|safe_url }}" alt="ID Proof">
+                            </a>
+                        </div>
+                        {% endif %}
+                    </div>
+                </div>
+                <div class="row g-3 mb-2">
+                    <div class="col-md-4">
+                        <label class="form-label">PAN Number</label>
+                        <input type="text" name="pan_number" class="form-control" value="{{ employee.pan_number|default:'' }}" maxlength="10" placeholder="Enter PAN number" oninput="this.value = this.value.toUpperCase();" style="text-transform: uppercase;">
+                    </div>
+                    <div class="col-md-4">
+                        <label class="form-label">Upload PAN Card</label>
+                        <input type="file" name="pan_card_image" class="form-control">
+                        {% if employee.pan_card_image %}
+                        <div class="current-img-preview">
+                            <a href="{{ employee.pan_card_image|safe_url }}" target="_blank">
+                                <img src="{{ employee.pan_card_image|safe_url }}" alt="PAN Card">
+                            </a>
+                        </div>
+                        {% endif %}
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="form-actions-bar">
+            <button type="submit" class="action-btn btn btn-submit">
+                <i class="fa-solid fa-check"></i> Update
+            </button>
+            <a href="{% url 'welcome' %}?active_tab=Employee%20Management%20System" class="action-btn back-btn">
+                <i class="fa-solid fa-arrow-left"></i> Back
+            </a>
+        </div>
+    </form>
+</div>
+
+<script>
+function toggleAccordion(headerEl) {
+    const card = headerEl.closest('.form-card');
+    if (!card) return;
+    card.classList.toggle('is-open');
+    updateToggleAllButtonText();
+}
+
+const toggleAllBtn = document.getElementById('toggleAllSectionsBtn');
+const toggleAllText = document.getElementById('toggleAllText');
+
+function getAccordionCards() {
+    return document.querySelectorAll('#personalDetailsCard, #occupationDetailsCard, #addressDetailsCard, #idPanDetailsCard');
+}
+
+function updateToggleAllButtonText() {
+    const accordionCards = getAccordionCards();
+    const allOpen = Array.from(accordionCards).every(card => card.classList.contains('is-open'));
+    if (toggleAllText) {
+        toggleAllText.textContent = allOpen ? 'Collapse All' : 'Expand All';
+    }
+}
+
+if (toggleAllBtn) {
+    toggleAllBtn.addEventListener('click', function () {
+        const accordionCards = getAccordionCards();
+        const anyClosed = Array.from(accordionCards).some(card => !card.classList.contains('is-open'));
+        accordionCards.forEach(card => {
+            if (anyClosed) {
+                card.classList.add('is-open');
+            } else {
+                card.classList.remove('is-open');
+            }
+        });
+        updateToggleAllButtonText();
+    });
+}
+
+function parseContactField(rawFieldVal, selectElement, inputElement) {
+    if (!rawFieldVal || !selectElement || !inputElement) return;
+    const val = rawFieldVal.trim();
+    if (val.startsWith('+')) {
+        let matched = false;
+        const options = Array.from(selectElement.options).sort((a, b) => b.value.length - a.value.length);
+        for (const opt of options) {
+            if (val.startsWith(opt.value)) {
+                selectElement.value = opt.value;
+                inputElement.value = val.substring(opt.value.length);
+                matched = true;
+                break;
+            }
+        }
+        if (!matched) {
+            selectElement.value = "+91";
+            inputElement.value = val.replace(/^\+\d+/, '');
+        }
+    } else {
+        selectElement.value = "+91";
+        if (val.startsWith('91') && val.length === 12) {
+            inputElement.value = val.substring(2);
+        } else {
+            inputElement.value = val;
+        }
+    }
+}
+
+function computeAgeFromDob(dobStr) {
+    if (!dobStr) return '';
+    const dob = new Date(dobStr);
+    if (isNaN(dob)) return '';
+    const diff = Date.now() - dob.getTime();
+    const age = new Date(diff).getUTCFullYear() - 1970;
+    return age >= 0 ? age : 0;
+}
+
+document.addEventListener("DOMContentLoaded", function () {
+    const rawContact = "{{ employee.contact_number|default:''|escapejs }}";
+    const contactSelect = document.querySelector('select[name="contact_country_code"]');
+    const contactInput = document.querySelector('input[name="contact_number"]');
+    parseContactField(rawContact, contactSelect, contactInput);
+
+    const rawWhatsapp = "{{ employee.whatsapp_number|default:''|escapejs }}";
+    const whatsappSelect = document.querySelector('select[name="whatsapp_country_code"]');
+    const whatsappInput = document.querySelector('input[name="whatsapp_number"]');
+    const diffCheckbox = document.getElementById("different_whatsapp");
+    parseContactField(rawWhatsapp, whatsappSelect, whatsappInput);
+
+    if (whatsappInput && contactInput && diffCheckbox) {
+        const cleanContact = contactInput.value.trim();
+        const cleanWa = whatsappInput.value.trim();
+        if (cleanWa && cleanWa !== cleanContact) {
+            diffCheckbox.checked = true;
+            whatsappInput.readOnly = false;
+        } else {
+            diffCheckbox.checked = false;
+            whatsappInput.readOnly = true;
+            if (!cleanWa) {
+                whatsappInput.value = cleanContact;
+            }
+        }
+
+        contactInput.addEventListener("input", function () {
+            if (!diffCheckbox.checked) {
+                whatsappInput.value = this.value;
+            }
+        });
+
+        diffCheckbox.addEventListener("change", function () {
+            if (this.checked) {
+                whatsappInput.readOnly = false;
+            } else {
+                whatsappInput.readOnly = true;
+                whatsappInput.value = contactInput.value;
+            }
+        });
+    }
+
+    const dobInput = document.getElementById("date_of_birth");
+    const ageEl = document.getElementById("age");
+    if (dobInput && ageEl) {
+        if (dobInput.value && !ageEl.value) {
+            ageEl.value = computeAgeFromDob(dobInput.value);
+        }
+        dobInput.addEventListener("change", function () {
+            ageEl.value = computeAgeFromDob(this.value);
+        });
+    }
+});
+</script>
+{% endblock %}

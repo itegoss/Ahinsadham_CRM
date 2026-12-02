@@ -1,10 +1,20 @@
+{% load static %}
 <!DOCTYPE html>
 <html lang="en">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Complete Payment | Ahinsadham</title>
-{% include 'includes/site_assets.html' %}
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+<link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.min.css" rel="stylesheet">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+<style>
+    :root { --brand-green: #243553; --brand-green-light: #2D6A4F; --brand-accent: #52B788; --brand-bg: #F8FAF9; --brand-card-bg: #FFFFFF; --brand-text: #081C15; --brand-text-muted: #495057; }
+    body { font-family: 'Inter', sans-serif; background-color: var(--brand-bg); color: var(--brand-text); margin: 0; min-height: 100vh; display: flex; flex-direction: column; }
+    .main-wrapper { flex: 1; display: flex; flex-direction: column; }
+    .btn-brand { background: linear-gradient(135deg, var(--brand-green-light) 0%, var(--brand-green) 100%); color: white; border: none; padding: 12px 24px; border-radius: 8px; font-weight: 600; }
+    .btn-brand:hover { opacity: 0.95; color: white; }
+</style>
 <style>
     .payment-card {
         max-width: 500px;
@@ -65,12 +75,17 @@
 </style>
 </head>
 <body>
-{% include 'includes/site_header.html' %}
+<div class="text-white py-2 px-3" style="background-color: var(--brand-green); font-size: 14px;">
+    <div class="container d-flex justify-content-between align-items-center">
+        <span><i class="fas fa-hand-holding-heart me-2"></i>Ahinsadham</span>
+        <a href="{% url 'donation_form' %}" class="text-white text-decoration-none"><i class="fas fa-arrow-left me-1"></i> Back to Donation</a>
+    </div>
+</div>
 <div class="main-wrapper">
 <div class="container fade-in">
     <div class="payment-card slide-up">
         <div class="payment-header">
-            <h3><i class="fas fa-receipt me-2"></i> Payment Summary</h3>
+            <h3><i class="fas fa-receipt me-2"></i> {% if is_subscription %}E-Mandate Summary{% else %}Payment Summary{% endif %}</h3>
         </div>
         
         <div class="payment-body">
@@ -90,26 +105,44 @@
                 <span class="summary-label">Mobile</span>
                 <span class="summary-value">{{ donation.mobile_number }}</span>
             </div>
+
+            {% if is_subscription %}
+            <div class="summary-item">
+                <span class="summary-label">Duration</span>
+                <span class="summary-value">{{ donation.duration }} months</span>
+            </div>
+            <div class="summary-item">
+                <span class="summary-label">Donation Day</span>
+                <span class="summary-value">Every {{ donation.donation_day }}th of Month</span>
+            </div>
+            {% endif %}
             
             <div class="summary-item align-items-center">
-                <span class="summary-label">Total Amount</span>
-                <span class="summary-value amount-highlight">₹{{ donation.donation_amount }}</span>
+                <span class="summary-label">{% if is_subscription %}Monthly Amount{% else %}Total Amount{% endif %}</span>
+                <span class="summary-value amount-highlight">₹{{ donation.donation_amount }}{% if is_subscription %} / mo{% endif %}</span>
             </div>
 
             <button id="rzp-button" class="btn btn-brand w-100 btn-lg mt-2">
-                Pay with Razorpay <i class="fas fa-lock ms-2"></i>
+                {% if is_subscription %}Continue to Verify E-Mandate{% else %}Pay with Razorpay{% endif %} <i class="fas fa-lock ms-2"></i>
             </button>
         </div>
     </div>
 </div>
 </div>
-{% include 'includes/site_footer.html' %}
+<footer class="text-center py-3 mt-auto" style="background-color: #081C15; color: rgba(255,255,255,0.7); font-size: 13px;">
+    © Ahinsadham · Secure Razorpay Checkout
+</footer>
 <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/js/bootstrap.bundle.min.js"></script>
 <script src="https://checkout.razorpay.com/v1/checkout.js"></script>
 <script>
 (function() {
+    const isSubscription = {{ is_subscription|yesno:"true,false" }};
     const order = {{ order|safe }};
+    const subscription = {{ subscription|safe }};
     const keyId = "{{ key_id }}";
+    const defaultBtnHtml = isSubscription
+        ? 'Continue to Verify E-Mandate <i class="fas fa-lock ms-2"></i>'
+        : 'Pay with Razorpay <i class="fas fa-lock ms-2"></i>';
 
     document.getElementById('rzp-button').addEventListener('click', function(e) {
         e.preventDefault();
@@ -118,7 +151,50 @@
         btn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Processing...';
         btn.disabled = true;
 
-        const options = {
+        const options = isSubscription ? {
+            key: keyId,
+            subscription_id: subscription.id,
+            name: 'Ahinsadham',
+            description: 'Monthly Recurring Donation (e-Mandate)',
+            handler: function (response){
+                const formData = new FormData();
+                formData.append('razorpay_payment_id', response.razorpay_payment_id);
+                formData.append('razorpay_subscription_id', response.razorpay_subscription_id || subscription.id);
+                formData.append('razorpay_signature', response.razorpay_signature);
+                formData.append('csrfmiddlewaretoken', '{{ csrf_token }}');
+
+                fetch('{% url "payment_verify" %}', {
+                    method: 'POST',
+                    body: formData,
+                    headers: {
+                        'X-Requested-With': 'XMLHttpRequest'
+                    }
+                })
+                .then(res => res.json())
+                .then(data => {
+                    if (data.success && data.redirect_url) {
+                        window.location.href = data.redirect_url;
+                    } else {
+                        window.location.href = data.redirect_url || '{% url "payment_failed" %}';
+                    }
+                })
+                .catch(() => {
+                    window.location.href = '{% url "payment_failed" %}';
+                });
+            },
+            modal: {
+                ondismiss: function() {
+                    btn.innerHTML = defaultBtnHtml;
+                    btn.disabled = false;
+                }
+            },
+            prefill: {
+                name: '{{ donation.name|escapejs }}',
+                email: '{{ donation.email|escapejs }}',
+                contact: '{{ donation.mobile_number|escapejs }}'
+            },
+            theme: { color: '#1B4332' }
+        } : {
             key: keyId,
             amount: order.amount,
             currency: order.currency,
@@ -155,7 +231,7 @@
             },
             modal: {
                 ondismiss: function() {
-                    btn.innerHTML = 'Pay with Razorpay <i class="fas fa-lock ms-2"></i>';
+                    btn.innerHTML = defaultBtnHtml;
                     btn.disabled = false;
                 }
             },
@@ -170,7 +246,7 @@
         const rzp = new Razorpay(options);
         rzp.on('payment.failed', function (response){
             alert('Payment failed. Reason: ' + response.error.description);
-            btn.innerHTML = 'Pay with Razorpay <i class="fas fa-lock ms-2"></i>';
+            btn.innerHTML = defaultBtnHtml;
             btn.disabled = false;
         });
         rzp.open();

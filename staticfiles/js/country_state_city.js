@@ -271,7 +271,8 @@
         // Read pre-selected values from data attributes, config, or current element value
         let initialCountry = config.initialCountry ||
                              countryEl.getAttribute('data-selected-country') ||
-                             (countryEl.value && countryEl.value !== 'Other' ? countryEl.value : '') || '';
+                             (countryEl.value && countryEl.value !== 'Other' && countryEl.value !== '' ? countryEl.value : '') ||
+                             'India'; // Default country is India as requested
         let initialState = config.initialState ||
                            stateEl.getAttribute('data-selected-state') ||
                            stateEl.value || '';
@@ -469,6 +470,8 @@
             if (!initialCountry) {
                 setSelectOptions(stateEl, 'Select Country first', [], '', true);
                 setSelectOptions(cityEl, 'Select State first', [], '', true);
+            } else {
+                setSelectOptions(stateEl, 'Loading states...', [], initialState, true);
             }
 
             try {
@@ -480,7 +483,13 @@
                 }
             } catch (err) {
                 console.error('Error initializing countries:', err);
-                setSelectOptions(countryEl, 'Error loading countries (Click to retry)', [], initialCountry, false);
+                // Fallback to basic list with India if API fails or offline
+                if (countryEl.options.length <= 1) {
+                    setSelectOptions(countryEl, 'Select Country', ['India'], initialCountry, false);
+                    if (initialCountry === 'India') {
+                        await loadStates('India', initialState, initialCity);
+                    }
+                }
                 countryEl.addEventListener('click', function retryHandler() {
                     if (countryEl.options.length <= 1) {
                         countryEl.removeEventListener('click', retryHandler);

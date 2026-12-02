@@ -134,7 +134,9 @@ def send_login_otp_whatsapp(phone, otp, user=None, force=True, **kwargs):
         return {"success": False, "error": "WHATSAPP_ACCESS_TOKEN is missing"}
 
     customer_name = "Customer"
-    if user:
+    if kwargs.get("person_name") or kwargs.get("customer_name"):
+        customer_name = str(kwargs.get("person_name") or kwargs.get("customer_name")).strip() or "Customer"
+    elif user:
         full_name = getattr(user, "get_full_name", lambda: "")()
         username = getattr(user, "username", "")
         customer_name = full_name.strip() or username or "Customer"
@@ -152,11 +154,11 @@ def send_login_otp_whatsapp(phone, otp, user=None, force=True, **kwargs):
         "myfile": "",
         "myfileName": "",
         "data": [str(otp)],
-        "tags": "login_otp",
+        "tags": kwargs.get("tags", "login_otp"),
     }
 
     masked_phone = f"{formatted_phone[:4]}****{formatted_phone[-2:]}" if len(formatted_phone) >= 6 else "****"
-    logger.info(f"[whatsapp] Dispatching login OTP to {masked_phone} via template '{template_name}'")
+    logger.info(f"[whatsapp] Dispatching OTP to {masked_phone} via template '{template_name}'")
 
     def _execute_send(cur_payload):
         resp = requests.post(

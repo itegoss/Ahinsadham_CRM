@@ -1,0 +1,189 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Register ACH Mandate | Ahinsadham CRM</title>
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.min.css" rel="stylesheet">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.css">
+  <style>
+    body { background: #f8fafc; color: #0f172a; font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif; }
+    .crm-topbar { background: #064e3b; color: #fff; padding: 12px 24px; }
+    .crm-topbar a { color: #d1fae5; text-decoration: none; font-weight: 500; }
+    .crm-topbar a:hover { color: #fff; }
+    .form-card { background: #fff; border: 1px solid #e2e8f0; border-radius: 12px; padding: 24px; max-width: 920px; margin: 0 auto; box-shadow: 0 2px 6px rgba(15,23,42,0.04); }
+  </style>
+</head>
+<body>
+  <header class="crm-topbar d-flex justify-content-between align-items-center">
+    <div class="d-flex align-items-center gap-3">
+      <a href="{% url 'ach_mandate_list' %}" class="d-inline-flex align-items-center gap-2">
+        <i class="bi bi-arrow-left-circle"></i>
+        <span>Back to ACH Mandates</span>
+      </a>
+      <span class="text-white-50">|</span>
+      <span class="fw-semibold">Register Internal ACH Mandate</span>
+    </div>
+  </header>
+
+  <main class="container py-4">
+    {% if messages %}
+      {% for message in messages %}
+        <div class="alert alert-{{ message.tags|default:'info' }}">{{ message }}</div>
+      {% endfor %}
+    {% endif %}
+
+    {% if errors %}
+      <div class="alert alert-danger">
+        <strong>Please fix the highlighted issues:</strong>
+        <ul class="mb-0 mt-1">
+          {% for field, errs in errors.items %}
+            <li><strong>{{ field }}</strong>: {{ errs.0 }}</li>
+          {% endfor %}
+        </ul>
+      </div>
+    {% endif %}
+
+    <div class="form-card">
+      <h4 class="fw-bold text-success mb-1">New Recurring Donation Mandate (e-ACH / AutoPay)</h4>
+      <p class="text-muted small mb-4">Monthly frequency · Minimum ₹1 in multiples of ₹1 · PAN required for ₹5,000+ or 80G.</p>
+
+      <form method="POST">
+        {% csrf_token %}
+        <div class="row g-3">
+          <div class="col-12">
+            <label class="form-label fw-semibold">Existing Donor (Optional quick-fill)</label>
+            <select name="existing_donor_id" id="existingDonorSelect" class="form-select">
+              <option value="">-- Enter new donor details below or select existing donor --</option>
+              {% for d in donors %}
+                <option value="{{ d.id }}"
+                        data-first="{{ d.first_name|default:'' }}"
+                        data-middle="{{ d.middle_name|default:'' }}"
+                        data-last="{{ d.last_name|default:'' }}"
+                        data-mobile="{{ d.contact_number|default:'' }}"
+                        data-email="{{ d.email|default:'' }}"
+                        data-pan="{{ d.pan_number|default:'' }}"
+                        {% if form_data.existing_donor_id == d.id|stringformat:"s" %}selected{% endif %}>
+                  {{ d.first_name }} {{ d.last_name }} ({{ d.contact_number }}){% if d.pan_number %} - {{ d.pan_number }}{% endif %}
+                </option>
+              {% endfor %}
+            </select>
+          </div>
+
+          <div class="col-md-4">
+            <label class="form-label fw-semibold">First Name *</label>
+            <input type="text" name="first_name" id="id_first_name" class="form-control" value="{{ form_data.first_name|default:'' }}" required>
+          </div>
+          <div class="col-md-4">
+            <label class="form-label fw-semibold">Middle Name</label>
+            <input type="text" name="middle_name" id="id_middle_name" class="form-control" value="{{ form_data.middle_name|default:'' }}">
+          </div>
+          <div class="col-md-4">
+            <label class="form-label fw-semibold">Last Name *</label>
+            <input type="text" name="last_name" id="id_last_name" class="form-control" value="{{ form_data.last_name|default:'' }}" required>
+          </div>
+
+          <div class="col-md-4">
+            <label class="form-label fw-semibold">Mobile Number *</label>
+            <input type="text" name="mobile_number" id="id_mobile_number" class="form-control" value="{{ form_data.mobile_number|default:'' }}" required>
+          </div>
+          <div class="col-md-4">
+            <label class="form-label fw-semibold">Email</label>
+            <input type="email" name="email" id="id_email" class="form-control" value="{{ form_data.email|default:'' }}">
+          </div>
+          <div class="col-md-4">
+            <label class="form-label fw-semibold">PAN Number</label>
+            <input type="text" name="pan_number" id="id_pan_number" class="form-control text-uppercase" maxlength="10" value="{{ form_data.pan_number|default:'' }}">
+          </div>
+
+          <div class="col-md-4">
+            <label class="form-label fw-semibold">Monthly Amount (₹, Min ₹1) *</label>
+            <input type="number" name="donation_amount" class="form-control" min="1" step="1" value="{{ form_data.donation_amount|default:'500' }}" required>
+          </div>
+          <div class="col-md-4">
+            <label class="form-label fw-semibold">Duration *</label>
+            <select name="duration" class="form-select">
+              <option value="12" {% if form_data.duration|default:'12' == '12' %}selected{% endif %}>1 Year (12 Months)</option>
+              <option value="24" {% if form_data.duration == '24' %}selected{% endif %}>2 Years (24 Months)</option>
+            </select>
+          </div>
+          <div class="col-md-4">
+            <label class="form-label fw-semibold">Monthly Debit Date *</label>
+            <select name="donation_day" class="form-select">
+              <option value="5" {% if form_data.donation_day|default:'5' == '5' %}selected{% endif %}>5th of Every Month</option>
+              <option value="15" {% if form_data.donation_day == '15' %}selected{% endif %}>15th of Every Month</option>
+            </select>
+          </div>
+
+          <div class="col-md-4">
+            <label class="form-label fw-semibold">Start Date</label>
+            <input type="date" name="start_date" class="form-control" value="{{ form_data.start_date|default:default_start_date }}" min="{{ min_start_date }}">
+          </div>
+          <div class="col-md-4">
+            <label class="form-label fw-semibold">Purpose / Category</label>
+            <select name="purpose_category" class="form-select">
+              {% for cat in categories %}
+                <option value="{{ cat }}" {% if form_data.purpose_category|default:'Schemes' == cat %}selected{% endif %}>{{ cat }}</option>
+              {% endfor %}
+            </select>
+          </div>
+          <div class="col-md-4 d-flex align-items-end">
+            <div class="form-check mb-2">
+              <input class="form-check-input" type="checkbox" name="want_80g" value="true" id="crmWant80g" {% if form_data.want_80g %}checked{% endif %}>
+              <label class="form-check-label fw-semibold" for="crmWant80g">Claim 80G Tax Benefit</label>
+            </div>
+          </div>
+
+          <div class="col-md-6">
+            <label class="form-label fw-semibold">Address (Required if ₹5,000+)</label>
+            <input type="text" name="address_line_1" class="form-control" placeholder="Street / House No" value="{{ form_data.address_line_1|default:'' }}">
+          </div>
+          <div class="col-md-3">
+            <label class="form-label fw-semibold">Area / City</label>
+            <div class="input-group">
+              <input type="text" name="area" class="form-control" placeholder="Area" value="{{ form_data.area|default:'' }}">
+              <input type="text" name="city" class="form-control" placeholder="City" value="{{ form_data.city|default:'' }}">
+            </div>
+          </div>
+          <div class="col-md-3">
+            <label class="form-label fw-semibold">State / Pin</label>
+            <div class="input-group">
+              <input type="text" name="state" class="form-control" placeholder="State" value="{{ form_data.state|default:'' }}">
+              <input type="text" name="postal_code" class="form-control" placeholder="PIN" maxlength="6" value="{{ form_data.postal_code|default:'' }}">
+            </div>
+            <input type="hidden" name="country" value="{{ form_data.country|default:'India' }}">
+          </div>
+
+          <div class="col-12">
+            <label class="form-label fw-semibold">Reference / Notes</label>
+            <input type="text" name="reference" class="form-control" value="{{ form_data.reference|default:'' }}" placeholder="Optional donor note / purpose">
+          </div>
+
+          <div class="col-12 d-flex justify-content-end gap-2 pt-3 border-top">
+            <button type="submit" name="launch_checkout" value="0" class="btn btn-outline-success">
+              Create Mandate &amp; Get Auth Link
+            </button>
+            <button type="submit" name="launch_checkout" value="1" class="btn btn-success">
+              Create &amp; Authorize via Checkout
+            </button>
+          </div>
+        </div>
+      </form>
+    </div>
+  </main>
+
+  <script>
+    document.getElementById('existingDonorSelect')?.addEventListener('change', function() {
+      const opt = this.options[this.selectedIndex];
+      if (!opt || !opt.value) return;
+      document.getElementById('id_first_name').value = opt.dataset.first || '';
+      document.getElementById('id_middle_name').value = opt.dataset.middle || '';
+      document.getElementById('id_last_name').value = opt.dataset.last || '';
+      document.getElementById('id_mobile_number').value = opt.dataset.mobile || '';
+      document.getElementById('id_email').value = opt.dataset.email || '';
+      document.getElementById('id_pan_number').value = opt.dataset.pan || '';
+    });
+  </script>
+</body>
+</html>

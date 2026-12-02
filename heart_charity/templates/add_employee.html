@@ -762,7 +762,7 @@
                             <input type="text" name="area" class="form-control" placeholder="Borivali/Vashi/Bhujpur" required>
                         </div>
                         <div class="col-md-6">
-                            <label class="form-label">Postal Code <span class="req-star">*</span></label>
+                            <label class="form-label">Postal / ZIP Code <span class="req-star">*</span></label>
                             <input type="text" name="postal_code" class="form-control" placeholder="Enter postal code" oninput="this.value = this.value.replace(/[^0-9]/g, '')" maxlength="6" required>
                         </div>
                     </div>
@@ -781,14 +781,14 @@
                     <div class="row g-3 mb-3">
                         <div class="col-md-6">
                             <label class="form-label">Country <span class="req-star">*</span></label>
-                            <select id="country" name="country" class="form-select" required data-selected-country="{{ employee.country|default:'' }}">
-                                {% if employee and employee.country %}<option value="{{ employee.country }}" selected>{{ employee.country }}</option>{% else %}<option value="">Select Country</option>{% endif %}
+                            <select id="country" name="country" class="form-select" required data-selected-country="{{ employee.country|default:'India' }}">
+                                {% if employee and employee.country %}<option value="{{ employee.country }}" selected>{{ employee.country }}</option>{% else %}<option value="India" selected>India</option>{% endif %}
                             </select>
                         </div>
                         <div class="col-md-6" id="stateDropdownBox">
                             <label class="form-label">State <span class="req-star">*</span></label>
-                            <select id="state" name="state" class="form-select" required data-selected-state="{{ employee.state|default:'' }}" {% if not employee or not employee.state %}disabled{% endif %}>
-                                {% if employee and employee.state %}<option value="{{ employee.state }}" selected>{{ employee.state }}</option>{% else %}<option value="">Select Country first</option>{% endif %}
+                            <select id="state" name="state" class="form-select" required data-selected-state="{{ employee.state|default:'' }}">
+                                {% if employee and employee.state %}<option value="{{ employee.state }}" selected>{{ employee.state }}</option>{% else %}<option value="">Select State</option>{% endif %}
                             </select>
                         </div>
                         <div class="col-md-6" id="stateTextboxBox" style="display: none;">

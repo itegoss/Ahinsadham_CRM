@@ -730,14 +730,14 @@
     </div>
     <div class="col-md-6">
         <label class="form-label">Country <span class="req-star" style="color: #d9534f;">*</span></label>
-        <select id="country" name="country" class="form-select" required data-selected-country="{{ donor.country|default:'' }}">
-            {% if donor.country %}<option value="{{ donor.country }}" selected>{{ donor.country }}</option>{% else %}<option value="">Select Country</option>{% endif %}
+        <select id="country" name="country" class="form-select" required data-selected-country="{{ donor.country|default:'India' }}">
+            {% if donor.country %}<option value="{{ donor.country }}" selected>{{ donor.country }}</option>{% else %}<option value="India" selected>India</option>{% endif %}
         </select>
     </div>
     <div class="col-md-6" id="stateDropdownBox">
         <label class="form-label">State <span class="req-star" style="color: #d9534f;">*</span></label>
         <select id="state" name="state" class="form-select" required data-selected-state="{{ donor.state|default:'' }}">
-            {% if donor.state %}<option value="{{ donor.state }}" selected>{{ donor.state }}</option>{% else %}<option value="">Select Country first</option>{% endif %}
+            {% if donor.state %}<option value="{{ donor.state }}" selected>{{ donor.state }}</option>{% else %}<option value="">Select State</option>{% endif %}
         </select>
     </div>
     <div class="col-md-6" id="stateTextboxBox" style="display: none;">

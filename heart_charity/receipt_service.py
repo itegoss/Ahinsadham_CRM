@@ -510,7 +510,7 @@ def _safe_record_receipt_log(receipt_id, record=None, **fields):
         return None
 
 
-def deliver_donation_receipt_whatsapp(record, force_resend=False):
+def deliver_donation_receipt_whatsapp(record, force_resend=False, target_phone=None, donor_name_override=None):
     """
     Main orchestration entry point:
     Triggered only when a donation/payment is successfully completed and verified with receipt_id.
@@ -545,6 +545,13 @@ def deliver_donation_receipt_whatsapp(record, force_resend=False):
 
     # 2. Extract Donor Details
     donor_name, amount_str, date_str, receipt_id, raw_phone, error_message = extract_donor_details(record)
+
+    if target_phone:
+        raw_phone = target_phone
+        error_message = None
+
+    if donor_name_override:
+        donor_name = donor_name_override
 
     if error_message:
         logger.warning(
@@ -592,7 +599,7 @@ def deliver_donation_receipt_whatsapp(record, force_resend=False):
 
     # 4. Duplicate Protection Check
     existing_log = _safe_get_receipt_log(receipt_id)
-    if existing_log and existing_log.status == 'SENT' and not force_resend:
+    if existing_log and existing_log.status == 'SENT' and not force_resend and (not target_phone or existing_log.recipient_phone == formatted_phone):
         logger.info(
             "[receipt service] WhatsApp receipt for %s was already delivered to %s (messageId=%s). Skipping duplicate dispatch.",
             receipt_id, mask_phone(existing_log.recipient_phone), existing_log.message_id

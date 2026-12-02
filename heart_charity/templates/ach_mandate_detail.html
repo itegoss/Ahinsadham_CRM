@@ -1,0 +1,271 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Mandate {{ mandate.subscription_id }} | Ahinsadham CRM</title>
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.min.css" rel="stylesheet">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.css">
+  <style>
+    body { background: #f8fafc; color: #0f172a; font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif; }
+    .crm-topbar { background: #064e3b; color: #fff; padding: 12px 24px; }
+    .crm-topbar a { color: #d1fae5; text-decoration: none; font-weight: 500; }
+    .crm-topbar a:hover { color: #fff; }
+    .detail-card { background: #fff; border: 1px solid #e2e8f0; border-radius: 12px; padding: 20px; box-shadow: 0 1px 2px rgba(15,23,42,0.04); }
+    .kv-label { font-size: 0.78rem; color: #64748b; text-transform: uppercase; letter-spacing: 0.04em; }
+    .kv-val { font-weight: 600; margin-bottom: 12px; word-break: break-word; }
+  </style>
+</head>
+<body>
+  <header class="crm-topbar d-flex justify-content-between align-items-center">
+    <div class="d-flex align-items-center gap-3">
+      <a href="{% url 'ach_mandate_list' %}" class="d-inline-flex align-items-center gap-2">
+        <i class="bi bi-arrow-left-circle"></i>
+        <span>All ACH Mandates</span>
+      </a>
+      <span class="text-white-50">|</span>
+      <span class="fw-semibold font-monospace">{{ mandate.subscription_id }}</span>
+    </div>
+    <a href="{% url 'welcome' %}" class="small">CRM Home</a>
+  </header>
+
+  <main class="container-fluid px-4 py-4">
+    {% if messages %}
+      {% for message in messages %}
+        <div class="alert alert-{{ message.tags|default:'info' }} alert-dismissible fade show" role="alert">
+          {{ message }}
+          <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+        </div>
+      {% endfor %}
+    {% endif %}
+
+    <div class="row g-4">
+      <div class="col-lg-5">
+        <div class="detail-card h-100">
+          <div class="d-flex justify-content-between align-items-center mb-3 pb-2 border-bottom">
+            <h5 class="mb-0 fw-bold">Mandate Details</h5>
+            <span class="badge bg-success-subtle text-success text-capitalize fs-6">{{ mandate.status }}</span>
+          </div>
+
+          <div class="row">
+            <div class="col-6">
+              <div class="kv-label">Donor</div>
+              <div class="kv-val">{{ mandate.donor.first_name }} {{ mandate.donor.last_name }}</div>
+            </div>
+            <div class="col-6">
+              <div class="kv-label">Mobile / Email</div>
+              <div class="kv-val">{{ mandate.donor.contact_number }}<br><span class="small text-muted">{{ mandate.donor.email|default:"-" }}</span></div>
+            </div>
+            <div class="col-6">
+              <div class="kv-label">PAN / 80G</div>
+              <div class="kv-val">{{ mandate.donor.pan_number|default:"-" }} · 80G: {{ mandate.want_80g|yesno:"Yes,No" }}</div>
+            </div>
+            <div class="col-6">
+              <div class="kv-label">Monthly Amount</div>
+              <div class="kv-val text-success">₹{{ mandate.monthly_amount }} / {{ mandate.frequency }}</div>
+            </div>
+            <div class="col-6">
+              <div class="kv-label">Subscription ID</div>
+              <div class="kv-val font-monospace small">{{ mandate.subscription_id }}</div>
+            </div>
+            <div class="col-6">
+              <div class="kv-label">Razorpay Customer ID</div>
+              <div class="kv-val font-monospace small">{{ mandate.razorpay_customer_id|default:"-" }}</div>
+            </div>
+            <div class="col-6">
+              <div class="kv-label">Mandate / Token ID</div>
+              <div class="kv-val font-monospace small">{{ mandate.mandate_id|default:"-" }}</div>
+            </div>
+            <div class="col-6">
+              <div class="kv-label">Payment Method</div>
+              <div class="kv-val">{{ mandate.payment_method_type|default:"-"|upper }}</div>
+            </div>
+            <div class="col-6">
+              <div class="kv-label">Duration &amp; Debit Day</div>
+              <div class="kv-val">{{ mandate.duration_months }} Months · Every {{ mandate.donation_day }}th</div>
+            </div>
+            <div class="col-6">
+              <div class="kv-label">Purpose / Category</div>
+              <div class="kv-val">{{ mandate.purpose_category|default:mandate.scheme_name }}</div>
+            </div>
+            <div class="col-4">
+              <div class="kv-label">Start Date</div>
+              <div class="kv-val small">{{ mandate.start_at|date:"d M Y"|default:"-" }}</div>
+            </div>
+            <div class="col-4">
+              <div class="kv-label">Next Debit</div>
+              <div class="kv-val small">{{ mandate.next_debit_at|date:"d M Y"|default:"-" }}</div>
+            </div>
+            <div class="col-4">
+              <div class="kv-label">End Date</div>
+              <div class="kv-val small">{{ mandate.end_at|date:"d M Y"|default:"-" }}</div>
+            </div>
+            <div class="col-4">
+              <div class="kv-label">Paid / Remaining</div>
+              <div class="kv-val">{{ mandate.paid_count }} / {{ mandate.remaining_count }}</div>
+            </div>
+            <div class="col-4">
+              <div class="kv-label">Failed Count</div>
+              <div class="kv-val text-danger">{{ mandate.failed_count }}</div>
+            </div>
+            <div class="col-4">
+              <div class="kv-label">Auth Status</div>
+              <div class="kv-val text-capitalize">{{ mandate.authorization_status }}</div>
+            </div>
+          </div>
+
+          {% if mandate.short_url %}
+          <div class="mb-3">
+            <div class="kv-label">Razorpay Authorization Link</div>
+            <div class="input-group input-group-sm mt-1">
+              <input type="text" id="authShortUrl" class="form-control" value="{{ mandate.short_url }}" readonly>
+              <button class="btn btn-outline-secondary" type="button" onclick="navigator.clipboard.writeText(document.getElementById('authShortUrl').value)">Copy</button>
+            </div>
+          </div>
+          {% endif %}
+
+          {% if mandate.last_error_description %}
+          <div class="alert alert-danger py-2 small mb-3">
+            <strong>Last Error ({{ mandate.last_error_code|default:"Error" }}):</strong> {{ mandate.last_error_description }}
+          </div>
+          {% endif %}
+
+          <div class="d-flex flex-wrap gap-2 pt-2 border-top">
+            <form method="POST" action="{% url 'ach_mandate_action' mandate.id %}">
+              {% csrf_token %}
+              <input type="hidden" name="action" value="sync">
+              <button type="submit" class="btn btn-outline-secondary btn-sm">
+                <i class="bi bi-arrow-repeat me-1"></i> Sync Status
+              </button>
+            </form>
+
+            {% if can_pause %}
+            <form method="POST" action="{% url 'ach_mandate_action' mandate.id %}" onsubmit="return confirm('Pause this recurring mandate?');">
+              {% csrf_token %}
+              <input type="hidden" name="action" value="pause">
+              <button type="submit" class="btn btn-warning btn-sm">
+                <i class="bi bi-pause-circle me-1"></i> Pause
+              </button>
+            </form>
+            {% endif %}
+
+            {% if can_resume %}
+            <form method="POST" action="{% url 'ach_mandate_action' mandate.id %}" onsubmit="return confirm('Resume this paused mandate?');">
+              {% csrf_token %}
+              <input type="hidden" name="action" value="resume">
+              <button type="submit" class="btn btn-primary btn-sm">
+                <i class="bi bi-play-circle me-1"></i> Resume
+              </button>
+            </form>
+            {% endif %}
+
+            {% if can_cancel %}
+            <form method="POST" action="{% url 'ach_mandate_action' mandate.id %}" onsubmit="return confirm('Permanently cancel this Razorpay mandate? Future auto-debits will stop.');">
+              {% csrf_token %}
+              <input type="hidden" name="action" value="cancel">
+              <button type="submit" class="btn btn-danger btn-sm">
+                <i class="bi bi-x-circle me-1"></i> Cancel Mandate
+              </button>
+            </form>
+            {% endif %}
+          </div>
+          {% if not mandate.is_pause_resume_supported and mandate.payment_method_type %}
+          <div class="small text-muted mt-2">
+            Note: Pause/Resume is unavailable for {{ mandate.payment_method_type|upper }} bank mandates; only cancellation is supported.
+          </div>
+          {% endif %}
+        </div>
+      </div>
+
+      <div class="col-lg-7">
+        <div class="detail-card mb-4">
+          <h5 class="fw-bold mb-3">Installment Payment History</h5>
+          <div class="table-responsive">
+            <table class="table table-sm table-hover align-middle mb-0">
+              <thead class="table-light">
+                <tr>
+                  <th>#</th>
+                  <th>Payment ID</th>
+                  <th>Amount</th>
+                  <th>Status</th>
+                  <th>Paid At</th>
+                  <th>Receipt</th>
+                </tr>
+              </thead>
+              <tbody>
+                {% for inst in installments %}
+                <tr>
+                  <td>{{ inst.installment_number }}</td>
+                  <td class="font-monospace small">{{ inst.razorpay_payment_id }}</td>
+                  <td>₹{{ inst.amount }}</td>
+                  <td>
+                    {% if inst.status == 'captured' %}
+                      <span class="badge bg-success-subtle text-success">Captured</span>
+                    {% elif inst.status == 'failed' %}
+                      <span class="badge bg-danger-subtle text-danger" title="{{ inst.failure_reason }}">Failed</span>
+                    {% else %}
+                      <span class="badge bg-secondary-subtle text-secondary text-capitalize">{{ inst.status }}</span>
+                    {% endif %}
+                  </td>
+                  <td class="small">{{ inst.paid_at|date:"d M Y H:i"|default:inst.created_at|date:"d M Y H:i" }}</td>
+                  <td>
+                    {% if inst.donation %}
+                      <a href="{% url 'donation_summary' inst.donation.id %}" class="btn btn-outline-success btn-sm py-0 px-2">
+                        {{ inst.donation.receipt_id|default:"View Receipt" }}
+                      </a>
+                    {% elif inst.failure_reason %}
+                      <span class="small text-danger">{{ inst.failure_reason|truncatechars:45 }}</span>
+                    {% else %}
+                      -
+                    {% endif %}
+                  </td>
+                </tr>
+                {% empty %}
+                <tr>
+                  <td colspan="6" class="text-center py-3 text-muted">No installment charges recorded yet.</td>
+                </tr>
+                {% endfor %}
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="detail-card">
+          <h5 class="fw-bold mb-3">Webhook Audit Trail</h5>
+          <div class="table-responsive">
+            <table class="table table-sm align-middle mb-0">
+              <thead class="table-light">
+                <tr>
+                  <th>Event</th>
+                  <th>Event ID</th>
+                  <th>Payment ID</th>
+                  <th>Status</th>
+                  <th>Received At</th>
+                </tr>
+              </thead>
+              <tbody>
+                {% for evt in webhook_events %}
+                <tr>
+                  <td class="fw-semibold small">{{ evt.event_type }}</td>
+                  <td class="font-monospace small">{{ evt.event_id|truncatechars:26 }}</td>
+                  <td class="font-monospace small">{{ evt.razorpay_payment_id|default:"-" }}</td>
+                  <td><span class="badge bg-light text-dark border">{{ evt.status }}</span></td>
+                  <td class="small">{{ evt.received_at|date:"d M Y H:i:s" }}</td>
+                </tr>
+                {% empty %}
+                <tr>
+                  <td colspan="5" class="text-center py-3 text-muted">No webhook events logged for this subscription yet.</td>
+                </tr>
+                {% endfor %}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </div>
+  </main>
+
+  <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/js/bootstrap.bundle.min.js"></script>
+</body>
+</html>

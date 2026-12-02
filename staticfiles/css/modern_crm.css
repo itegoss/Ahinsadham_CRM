@@ -437,7 +437,8 @@ a:hover {
   margin-top: 0 !important;
   padding-top: 0 !important;
   /* Sidebar column color extends full height */
-  background: linear-gradient(to right, var(--gcp-brand-primary) var(--gcp-sidebar-width), var(--gcp-bg) var(--gcp-sidebar-width)) !important;
+  background: linear-gradient(to right, var(--gcp-brand-primary) var(--gcp-sidebar-width), var(--gcp-bg) var(--gcp-sidebar-width));
+  background-color: var(--gcp-bg);
 }
 
 header.gcp-header {
@@ -716,8 +717,9 @@ main.flex-grow-1,
 }
 
 /* Adjust background column when sidebar is collapsed */
+.dashboard-container.sidebar-collapsed,
 .dashboard-container:has(.sidebar-wrapper.collapsed) {
-  background: linear-gradient(to right, var(--gcp-brand-primary) var(--gcp-sidebar-collapsed-width), var(--gcp-bg) var(--gcp-sidebar-collapsed-width));
+  background: linear-gradient(to right, var(--gcp-brand-primary) var(--gcp-sidebar-collapsed-width), var(--gcp-bg) var(--gcp-sidebar-collapsed-width)) !important;
 }
 
 .sidebar-wrapper.collapsed .sidebar-text,
@@ -784,6 +786,7 @@ main.flex-grow-1,
   height: 100%;
   overflow-y: auto;
   overflow-x: hidden;
+  background-color: var(--gcp-bg);
 }
 
 .tab-content {

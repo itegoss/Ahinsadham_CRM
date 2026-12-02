@@ -1049,6 +1049,70 @@
     }
 
     /* ── Footer Styling ── */
+    
+    /* ── 80G Benefit and Badges ── */
+    .benefit-card {
+        background: #f4faf5;
+        border: 1.5px dashed #a4d7ad;
+        border-radius: 12px;
+        padding: 12px 18px;
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        cursor: pointer;
+        transition: all 0.2s;
+        margin-bottom: 20px;
+    }
+    .benefit-card:hover {
+        background: #ebf7ed;
+        border-color: #166534;
+    }
+    .benefit-card input[type="checkbox"] {
+        width: 20px;
+        height: 20px;
+        margin: 0;
+        cursor: pointer;
+        accent-color: #166534;
+        flex-shrink: 0;
+    }
+    .benefit-card label {
+        margin: 0;
+        cursor: pointer;
+        font-weight: 600;
+        color: #166534;
+        font-size: 15px;
+        display: flex;
+        align-items: center;
+        gap: 8px;
+    }
+    .badge-80g {
+        font-size: 11px;
+        background: #166534;
+        color: #ffffff;
+        padding: 2px 8px;
+        border-radius: 9999px;
+        font-weight: 600;
+        letter-spacing: 0.3px;
+    }
+    .pan-badge-optional {
+        font-size: 11px;
+        background: #e2e8f0;
+        color: #475569;
+        padding: 2px 6px;
+        border-radius: 4px;
+        font-weight: 600;
+        margin-left: 6px;
+    }
+    .pan-badge-mandatory {
+        font-size: 11px;
+        background: #fee2e2;
+        color: #991b1b;
+        padding: 2px 6px;
+        border-radius: 4px;
+        font-weight: 700;
+        margin-left: 6px;
+    }
+
     .custom-footer {
         width: 100%;
         margin-top: auto;
@@ -1108,6 +1172,109 @@
         color: #495057;
     }
 
+    /* ── e-ACH Monthly Mandate Styling ── */
+    .each-radio-group {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 12px;
+        margin-top: 6px;
+    }
+
+    .each-radio-option {
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+        padding: 10px 18px;
+        border: 2px solid var(--input-border);
+        border-radius: 12px;
+        background: #fff;
+        font-weight: 600;
+        font-size: 0.9rem;
+        color: #1F2937;
+        cursor: pointer;
+        transition: all 0.25s ease;
+        user-select: none;
+    }
+
+    .each-radio-option:hover {
+        border-color: var(--brand-green-light);
+        background: #F0F7F4;
+    }
+
+    .each-radio-option input[type="radio"] {
+        accent-color: var(--brand-green);
+        width: 17px;
+        height: 17px;
+        cursor: pointer;
+    }
+
+    .each-total-card {
+        background: linear-gradient(135deg, #F4FAF6 0%, #EBF6EE 100%);
+        border: 1.5px solid #B7E4C7;
+        border-radius: 14px;
+        padding: 20px 22px;
+        margin-top: 8px;
+        margin-bottom: 18px;
+    }
+
+    .each-total-header {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        flex-wrap: wrap;
+        gap: 8px;
+        padding-bottom: 12px;
+        margin-bottom: 12px;
+        border-bottom: 1px solid rgba(27, 67, 50, 0.14);
+    }
+
+    .each-total-title {
+        font-size: 1.1rem;
+        font-weight: 700;
+        color: #15803D;
+        margin: 0;
+    }
+
+    .each-total-amount {
+        font-size: 1.15rem;
+        font-weight: 700;
+        color: #374151;
+    }
+
+    .each-total-note {
+        font-size: 0.88rem;
+        color: #1F2937;
+        line-height: 1.6;
+        margin-bottom: 8px;
+    }
+
+    .each-total-note a {
+        color: #15803D;
+        font-weight: 600;
+        text-decoration: underline;
+    }
+
+    .mandate-summary-box {
+        background: #F0FDF4;
+        border: 1px solid #BBF7D0;
+        border-radius: 12px;
+        padding: 16px;
+        text-align: left;
+        margin-bottom: 24px;
+        font-size: 0.9rem;
+    }
+
+    .mandate-summary-row {
+        display: flex;
+        justify-content: space-between;
+        padding: 6px 0;
+        border-bottom: 1px dashed #BBF7D0;
+    }
+
+    .mandate-summary-row:last-child {
+        border-bottom: none;
+    }
+
     @media (max-width: 767px) {
         .custom-footer-green-bar .footer-links {
             justify-content: center;
@@ -1155,8 +1322,37 @@
         <div class="result-icon-wrapper success">
             <i class="fas fa-check"></i>
         </div>
+        {% if mandate_info %}
+        <h2 class="result-title">E-Mandate Authorized Successfully!</h2>
+        <p class="result-text">Thank you for setting up your monthly recurring donation. Your e-Mandate has been authorized and monthly receipts will be sent automatically after each deduction.</p>
+        <div class="mandate-summary-box">
+            <div class="mandate-summary-row">
+                <span class="text-muted">Monthly Amount</span>
+                <strong>₹{{ mandate_info.monthly_amount }} / month</strong>
+            </div>
+            <div class="mandate-summary-row">
+                <span class="text-muted">Duration</span>
+                <strong>{{ mandate_info.duration_months }} months</strong>
+            </div>
+            <div class="mandate-summary-row">
+                <span class="text-muted">Deduction Day</span>
+                <strong>Every {{ mandate_info.donation_day }}th of Month</strong>
+            </div>
+            {% if mandate_info.start_date %}
+            <div class="mandate-summary-row">
+                <span class="text-muted">First Scheduled Debit</span>
+                <strong>{{ mandate_info.start_date }}</strong>
+            </div>
+            {% endif %}
+            <div class="mandate-summary-row">
+                <span class="text-muted">Subscription ID</span>
+                <strong>{{ mandate_info.subscription_id }}</strong>
+            </div>
+        </div>
+        {% else %}
         <h2 class="result-title">Donation Successful!</h2>
         <p class="result-text">Thank you for your generous contribution. Your support means a lot to us and helps bring positive change.</p>
+        {% endif %}
         <a href="{% url 'welcome' %}" class="btn btn-brand w-100">Back</a>
         {% else %}
         <div class="result-icon-wrapper failed">
@@ -1213,17 +1409,17 @@
 
         <!-- Step Indicator -->
         <div class="step-indicator">
-            <div class="step-item active" data-step="1">
+            <div class="step-item active" id="stepIndicator1" data-step="1">
                 <div class="step-circle"><i class="fas fa-user"></i></div>
                 <span class="step-label">Personal</span>
             </div>
             <div class="step-connector" id="conn1"></div>
-            <div class="step-item" data-step="2">
+            <div class="step-item" id="stepIndicator2" data-step="2">
                 <div class="step-circle"><i class="fas fa-map-marker-alt"></i></div>
                 <span class="step-label">Address</span>
             </div>
             <div class="step-connector" id="conn2"></div>
-            <div class="step-item" data-step="3">
+            <div class="step-item" id="stepIndicator3" data-step="3">
                 <div class="step-circle"><i class="fas fa-rupee-sign"></i></div>
                 <span class="step-label">Payment</span>
             </div>
@@ -1233,7 +1429,7 @@
         {% if selected_scheme %}
         <div class="selected-scheme-banner">
             {% if selected_scheme.image %}
-            <img class="scheme-thumb" src="#" alt="{{ selected_scheme.name }}"
+            <img class="scheme-thumb" src="{% static selected_scheme.image %}" alt="{{ selected_scheme.name }}"
                  onerror="this.style.display='none'; this.nextElementSibling.style.display='flex';">
             <div class="scheme-thumb-placeholder" style="display:none;"><i class="fas fa-hand-holding-heart"></i></div>
             {% else %}
@@ -1241,7 +1437,9 @@
             {% endif %}
             <div class="scheme-details">
                 <h4>{{ selected_scheme.name }}</h4>
-                {% if selected_scheme.amount|add:0 > 0 %}
+                {% if is_each %}
+                <p>Monthly Recurring Donation (Min ₹1, multiples of ₹1)</p>
+                {% elif selected_scheme.amount|add:0 > 0 %}
                 <p>Suggested: ₹{{ selected_scheme.amount }}</p>
                 {% else %}
                 <p>Suggested: Any amount</p>
@@ -1308,182 +1506,143 @@
                                 <div class="invalid-feedback" id="last_name_error"><i class="fas fa-exclamation-circle"></i> <span></span></div>
                             </div>
                         </div>
-                        <div class="col-md-6">
-                            <label class="form-label-top" for="id_pan_number">PAN Number<span class="asterisk">*</span></label>
-                            <div class="custom-input-group" id="group_pan_number">
-                                <div class="input-wrapper">
-                                    <div class="input-icon-box"><i class="fas fa-id-card"></i></div>
-                                    <input type="text" name="pan_number" id="id_pan_number" class="form-control custom-input" placeholder="e.g. ABCDE1234F" value="{{ form_data.pan_number|default:'' }}">
-                                    <div class="input-focus-highlight"></div>
-                                </div>
-                                <div class="invalid-feedback" id="pan_number_error"><i class="fas fa-exclamation-circle"></i> <span></span></div>
+
+                        {% if is_each %}
+                        <!-- e-ACH Recurring Donation Details -->
+                        <div class="col-12 mt-3">
+                            <label class="form-label-top" style="font-weight: 700; color: var(--brand-green); font-size: 1rem; display: flex; align-items: center; gap: 8px; border-bottom: 1px solid var(--input-border); padding-bottom: 8px;">
+                                <i class="fas fa-calendar-check" style="color: var(--brand-green-light);"></i>
+                                <span>Donation Details</span>
+                            </label>
+                            <div class="amount-quick-picks" id="amountChips" style="margin-bottom: 15px; margin-top: 12px;">
+                                <div class="amount-chip" data-amount="100">₹100</div>
+                                <div class="amount-chip" data-amount="500">₹500</div>
+                                <div class="amount-chip" data-amount="1000">₹1,000</div>
+                                <div class="amount-chip" data-amount="2500">₹2,500</div>
+                                <div class="amount-chip" data-amount="5000">₹5,000</div>
                             </div>
                         </div>
+
                         <div class="col-md-6">
-                            <label class="form-label-top" for="id_mobile_number">Mobile Number<span class="asterisk">*</span></label>
-                            <div class="custom-input-group" id="group_mobile_number">
+                            <label class="form-label-top" for="id_donation_amount">Monthly Donation Amount (Min Rs 1, multiples of 1)<span class="asterisk">*</span></label>
+                            <div class="custom-input-group" id="group_donation_amount">
                                 <div class="input-wrapper">
-                                    <div class="input-icon-box"><i class="fas fa-phone"></i></div>
-                                    <input type="text" name="mobile_number" id="id_mobile_number" class="form-control custom-input" placeholder="e.g. 9876543210" value="{{ form_data.mobile_number|default:'' }}">
+                                    <div class="input-icon-box"><i class="fas fa-rupee-sign"></i></div>
+                                    <input type="number" name="donation_amount" id="id_donation_amount" class="form-control custom-input" min="1" step="1" placeholder="0" value="{{ form_data.donation_amount|default:initial_amount|default:'' }}">
                                     <div class="input-focus-highlight"></div>
                                 </div>
-                                <div class="invalid-feedback" id="mobile_number_error"><i class="fas fa-exclamation-circle"></i> <span></span></div>
+                                <div class="invalid-feedback" id="donation_amount_error"><i class="fas fa-exclamation-circle"></i> <span></span></div>
                             </div>
                         </div>
+
                         <div class="col-md-6">
-                            <label class="form-label-top" for="id_email">Email Address</label>
-                            <div class="custom-input-group" id="group_email">
+                            <label class="form-label-top" for="id_purpose_category">Donation Purpose / Category<span class="asterisk">*</span></label>
+                            <div class="custom-input-group" id="group_purpose_category">
                                 <div class="input-wrapper">
-                                    <div class="input-icon-box"><i class="fas fa-envelope"></i></div>
-                                    <input type="email" name="email" id="id_email" class="form-control custom-input" placeholder="john@example.com" value="{{ form_data.email|default:'' }}">
+                                    <div class="input-icon-box"><i class="fas fa-tags"></i></div>
+                                    <select name="purpose_category" id="id_purpose_category" class="form-control custom-input">
+                                        {% for cat_name in ach_categories %}
+                                        <option value="{{ cat_name }}" {% if form_data.purpose_category|default:'Schemes' == cat_name %}selected{% endif %}>{{ cat_name }}</option>
+                                        {% empty %}
+                                        <option value="Schemes" selected>Schemes</option>
+                                        {% endfor %}
+                                    </select>
                                     <div class="input-focus-highlight"></div>
                                 </div>
-                                <div class="invalid-feedback" id="email_error"><i class="fas fa-exclamation-circle"></i> <span></span></div>
+                                <div class="invalid-feedback" id="purpose_category_error"><i class="fas fa-exclamation-circle"></i> <span></span></div>
                             </div>
                         </div>
-                    </div>
 
-                    <div class="form-nav">
-                        <div></div>
-                        <button type="button" class="btn-next" onclick="goToStep(2)">
-                            Continue <i class="fas fa-arrow-right"></i>
-                        </button>
-                    </div>
-                </div>
-
-                <!-- STEP 2: Address -->
-                <div class="form-section" id="step2">
-                    <div class="form-section-header">
-                        <div class="section-icon"><i class="fas fa-map-marked-alt"></i></div>
-                        <div class="section-header-text">
-                            <h3>Address & Location</h3>
-                            <p>Where can we reach you?</p>
+                        <div class="col-md-4 mb-3">
+                            <label class="form-label-top">Donation Frequency</label>
+                            <input type="hidden" name="frequency" value="monthly">
+                            <div class="each-radio-group">
+                                <label class="each-radio-option" style="pointer-events: none; opacity: 0.92;">
+                                    <input type="radio" checked disabled />
+                                    <span>Monthly (e-ACH / AutoPay)</span>
+                                </label>
+                            </div>
                         </div>
-                    </div>
 
-                    <div class="row">
+                        <div class="col-md-4 mb-3">
+                            <label class="form-label-top">Donation Duration<span class="asterisk">*</span></label>
+                            <div class="each-radio-group">
+                                <label class="each-radio-option" for="months12">
+                                    <input type="radio" id="months12" name="duration" value="12" {% if form_data.duration|default:'12' == '12' %}checked{% endif %} />
+                                    <span>1 Year (12M)</span>
+                                </label>
+                                <label class="each-radio-option" for="months24">
+                                    <input type="radio" id="months24" name="duration" value="24" {% if form_data.duration == '24' %}checked{% endif %} />
+                                    <span>2 Years (24M)</span>
+                                </label>
+                            </div>
+                        </div>
+
+                        <div class="col-md-4 mb-3">
+                            <label class="form-label-top">Monthly Debit Day<span class="asterisk">*</span></label>
+                            <div class="each-radio-group">
+                                <label class="each-radio-option" for="day5">
+                                    <input type="radio" id="day5" name="donation_day" value="5" {% if form_data.donation_day|default:'5' == '5' %}checked{% endif %} />
+                                    <span>5th of Month</span>
+                                </label>
+                                <label class="each-radio-option" for="day15">
+                                    <input type="radio" id="day15" name="donation_day" value="15" {% if form_data.donation_day == '15' %}checked{% endif %} />
+                                    <span>15th of Month</span>
+                                </label>
+                            </div>
+                        </div>
+
+                        <div class="col-md-6">
+                            <label class="form-label-top" for="id_start_date">Donation Start Date</label>
+                            <div class="custom-input-group" id="group_start_date">
+                                <div class="input-wrapper">
+                                    <div class="input-icon-box"><i class="fas fa-calendar-alt"></i></div>
+                                    <input type="date" name="start_date" id="id_start_date" class="form-control custom-input" value="{{ form_data.start_date|default:default_start_date|default:'' }}" min="{{ min_start_date|default:'' }}">
+                                    <div class="input-focus-highlight"></div>
+                                </div>
+                                <div class="helper-text" style="color: #64748b; font-size: 0.78rem; margin-top: 5px;">
+                                    Auto-set to upcoming 5th / 15th; you may choose a future start date.
+                                </div>
+                                <div class="invalid-feedback" id="start_date_error"><i class="fas fa-exclamation-circle"></i> <span></span></div>
+                            </div>
+                        </div>
+
                         <div class="col-12">
-                            <label class="form-label-top" for="id_address">Address<span class="asterisk">*</span></label>
-                            <div class="custom-input-group" id="group_address">
+                            <label class="form-label-top" for="id_reference">Reference</label>
+                            <div class="custom-input-group" id="group_reference">
                                 <div class="input-wrapper">
-                                    <div class="input-icon-box textarea-icon"><i class="fas fa-home"></i></div>
-                                    <textarea name="address" id="id_address" class="form-control custom-input" rows="2" placeholder="Address">{{ form_data.address|default:'' }}</textarea>
+                                    <div class="input-icon-box textarea-icon"><i class="fas fa-sticky-note"></i></div>
+                                    <textarea name="reference" id="id_reference" class="form-control custom-input" rows="2" placeholder="e.g. In memory of / On occasion of">{{ form_data.reference|default:'' }}</textarea>
                                     <div class="input-focus-highlight"></div>
                                 </div>
-                                <div class="invalid-feedback" id="address_error"><i class="fas fa-exclamation-circle"></i> <span></span></div>
+                                <div class="invalid-feedback" id="reference_error"><i class="fas fa-exclamation-circle"></i> <span></span></div>
                             </div>
                         </div>
-                        <div class="col-md-6">
-                            <label class="form-label-top" for="id_area">Area<span class="asterisk">*</span></label>
-                            <div class="custom-input-group" id="group_area">
-                                <div class="input-wrapper">
-                                    <div class="input-icon-box"><i class="fas fa-map-signs"></i></div>
-                                    <input type="text" name="area" id="id_area" class="form-control custom-input" value="{{ form_data.area|default:'' }}">
-                                    <div class="input-focus-highlight"></div>
-                                </div>
-                                <div class="invalid-feedback" id="area_error"><i class="fas fa-exclamation-circle"></i> <span></span></div>
-                            </div>
-                        </div>
-                        <div class="col-md-6">
-                            <label class="form-label-top" for="id_city">City<span class="asterisk">*</span></label>
-                            <div class="custom-input-group" id="group_city">
-                                <div class="input-wrapper">
-                                    <div class="input-icon-box"><i class="fas fa-city"></i></div>
-                                    <select name="city" id="id_city" class="form-control custom-input" data-selected-city="{{ form_data.city|default:'' }}" {% if not form_data.city %}disabled{% endif %}>
-                                        {% if form_data.city %}<option value="{{ form_data.city }}" selected>{{ form_data.city }}</option>{% else %}<option value="">Select State first</option>{% endif %}
-                                    </select>
-                                    <div class="input-focus-highlight"></div>
-                                </div>
-                                <div class="invalid-feedback" id="city_error"><i class="fas fa-exclamation-circle"></i> <span></span></div>
-                            </div>
-                        </div>
-                        <div class="col-md-6">
-                            <label class="form-label-top" for="id_state">State<span class="asterisk">*</span></label>
-                            <div class="custom-input-group" id="group_state">
-                                <div class="input-wrapper">
-                                    <div class="input-icon-box"><i class="fas fa-map"></i></div>
-                                    <select name="state" id="id_state" class="form-control custom-input" data-selected-state="{{ form_data.state|default:'' }}" {% if not form_data.state %}disabled{% endif %}>
-                                        {% if form_data.state %}<option value="{{ form_data.state }}" selected>{{ form_data.state }}</option>{% else %}<option value="">Select Country first</option>{% endif %}
-                                    </select>
-                                    <div class="input-focus-highlight"></div>
-                                </div>
-                                <div class="invalid-feedback" id="state_error"><i class="fas fa-exclamation-circle"></i> <span></span></div>
-                            </div>
-                        </div>
-                        <div class="col-md-6">
-                            <label class="form-label-top" for="id_country">Country<span class="asterisk">*</span></label>
-                            <div class="custom-input-group" id="group_country">
-                                <div class="input-wrapper">
-                                    <div class="input-icon-box"><i class="fas fa-globe"></i></div>
-                                    <select name="country" id="id_country" class="form-control custom-input" data-selected-country="{{ form_data.country|default:'' }}">
-                                        {% if form_data.country %}<option value="{{ form_data.country }}" selected>{{ form_data.country }}</option>{% else %}<option value="">Select Country</option>{% endif %}
-                                    </select>
-                                    <div class="input-focus-highlight"></div>
-                                </div>
-                                <div class="invalid-feedback" id="country_error"><i class="fas fa-exclamation-circle"></i> <span></span></div>
-                            </div>
-                        </div>
-                        <div class="col-md-6">
-                            <label class="form-label-top" for="id_postal_code">Postal Code<span class="asterisk">*</span></label>
-                            <div class="custom-input-group" id="group_postal_code">
-                                <div class="input-wrapper">
-                                    <div class="input-icon-box"><i class="fas fa-mail-bulk"></i></div>
-                                    <input type="text" name="postal_code" id="id_postal_code" class="form-control custom-input" value="{{ form_data.postal_code|default:'' }}">
-                                    <div class="input-focus-highlight"></div>
-                                </div>
-                                <div class="invalid-feedback" id="postal_code_error"><i class="fas fa-exclamation-circle"></i> <span></span></div>
-                            </div>
-                        </div>
-                        <div class="col-md-6">
-                            <label class="form-label-top" for="id_native_place">Native Place</label>
-                            <div class="custom-input-group" id="group_native_place">
-                                <div class="input-wrapper">
-                                    <div class="input-icon-box"><i class="fas fa-tree"></i></div>
-                                    <input type="text" name="native_place" id="id_native_place" class="form-control custom-input" value="{{ form_data.native_place|default:'' }}">
-                                    <div class="input-focus-highlight"></div>
-                                </div>
-                                <div class="invalid-feedback" id="native_place_error"><i class="fas fa-exclamation-circle"></i> <span></span></div>
-                            </div>
-                        </div>
-                    </div>
-
-                    <div class="form-nav">
-                        <button type="button" class="btn-prev" onclick="goToStep(1)">
-                            <i class="fas fa-arrow-left"></i> Back
-                        </button>
-                        <button type="button" class="btn-next" onclick="goToStep(3)">
-                            Continue <i class="fas fa-arrow-right"></i>
-                        </button>
-                    </div>
-                </div>
-
-                <!-- STEP 3: Donation -->
-                <div class="form-section" id="step3">
-                    <div class="form-section-header">
-                        <div class="section-icon"><i class="fas fa-rupee-sign"></i></div>
-                        <div class="section-header-text">
-                            <h3>Donation Details</h3>
-                            <p>Choose your contribution amount</p>
-                        </div>
-                    </div>
-
-                    <div class="amount-quick-picks" id="amountChips">
-                        {% if selected_scheme and selected_scheme.amount|add:0 > 0 %}
-                        <div class="amount-chip" data-amount="{{ selected_scheme.amount }}">₹{{ selected_scheme.amount }}</div>
-                        <div class="amount-chip" data-amount="{{ selected_scheme.amount|add:"500" }}">₹{{ selected_scheme.amount|add:"500" }}</div>
-                        <div class="amount-chip" data-amount="{{ selected_scheme.amount|add:"1000" }}">₹{{ selected_scheme.amount|add:"1000" }}</div>
-                        <div class="amount-chip" data-amount="{{ selected_scheme.amount|add:"2500" }}">₹{{ selected_scheme.amount|add:"2500" }}</div>
-                        <div class="amount-chip" data-amount="{{ selected_scheme.amount|add:"5000" }}">₹{{ selected_scheme.amount|add:"5000" }}</div>
                         {% else %}
-                        <div class="amount-chip" data-amount="500">₹500</div>
-                        <div class="amount-chip" data-amount="1000">₹1,000</div>
-                        <div class="amount-chip" data-amount="2500">₹2,500</div>
-                        <div class="amount-chip" data-amount="5000">₹5,000</div>
-                        <div class="amount-chip" data-amount="10000">₹10,000</div>
-                        {% endif %}
-                    </div>
+                        <!-- Donation Details (Amount & Reference) -->
+                        <div class="col-12 mt-3">
+                            <label class="form-label-top" style="font-weight: 600; color: var(--brand-green); font-size: 0.95rem; display: flex; align-items: center; gap: 8px;">
+                                <i class="fas fa-coins" style="color: var(--brand-green-light);"></i>
+                                <span>Donation Details</span>
+                                <span style="color: #64748b; font-size: 0.8rem; font-weight: 400;">— Choose your contribution amount</span>
+                            </label>
+                            <div class="amount-quick-picks" id="amountChips" style="margin-bottom: 15px;">
+                                {% if selected_scheme and selected_scheme.amount|add:0 > 0 %}
+                                <div class="amount-chip" data-amount="{{ selected_scheme.amount }}">₹{{ selected_scheme.amount }}</div>
+                                <div class="amount-chip" data-amount="{{ selected_scheme.amount|add:"500" }}">₹{{ selected_scheme.amount|add:"500" }}</div>
+                                <div class="amount-chip" data-amount="{{ selected_scheme.amount|add:"1000" }}">₹{{ selected_scheme.amount|add:"1000" }}</div>
+                                <div class="amount-chip" data-amount="{{ selected_scheme.amount|add:"2500" }}">₹{{ selected_scheme.amount|add:"2500" }}</div>
+                                <div class="amount-chip" data-amount="{{ selected_scheme.amount|add:"5000" }}">₹{{ selected_scheme.amount|add:"5000" }}</div>
+                                {% else %}
+                                <div class="amount-chip" data-amount="500">₹500</div>
+                                <div class="amount-chip" data-amount="1000">₹1,000</div>
+                                <div class="amount-chip" data-amount="2500">₹2,500</div>
+                                <div class="amount-chip" data-amount="5000">₹5,000</div>
+                                <div class="amount-chip" data-amount="10000">₹10,000</div>
+                                {% endif %}
+                            </div>
+                        </div>
 
-                    <div class="row">
                         <div class="col-md-6">
                             <label class="form-label-top" for="id_donation_amount">Amount (₹)<span class="asterisk">*</span></label>
                             <div class="custom-input-group" id="group_donation_amount">
@@ -1500,21 +1659,249 @@
                             <div class="custom-input-group" id="group_reference">
                                 <div class="input-wrapper">
                                     <div class="input-icon-box"><i class="fas fa-sticky-note"></i></div>
-                                    <input type="text" name="reference" id="id_reference" class="form-control custom-input" value="{{ form_data.reference|default:'' }}">
+                                    <input type="text" name="reference" id="id_reference" class="form-control custom-input" placeholder="e.g. In memory of / On occasion of" value="{{ form_data.reference|default:'' }}">
                                     <div class="input-focus-highlight"></div>
                                 </div>
                                 <div class="invalid-feedback" id="reference_error"><i class="fas fa-exclamation-circle"></i> <span></span></div>
                             </div>
                         </div>
+                        {% endif %}
+
+                        <!-- 80G Benefit Checkbox -->
+                        <div class="col-12">
+                            <div class="benefit-card" id="card80g">
+                                <input type="checkbox" id="want80g" name="want_80g" value="true" {% if form_data.want_80g %}checked{% endif %}>
+                                <label for="want80g">
+                                    <span>I want 80G benefit</span>
+                                    <span class="badge-80g">Tax Exemption</span>
+                                </label>
+                            </div>
+                        </div>
+
+                        <!-- PAN Card Number (Conditional) -->
+                        <div class="col-md-6">
+                            <label class="form-label-top" for="id_pan_number">
+                                PAN Card Number
+                                <span id="panAsterisk" class="asterisk" style="display: none;">*</span>
+                                <span id="panStatusBadge" class="pan-badge-optional">Optional</span>
+                            </label>
+                            <div class="custom-input-group" id="group_pan_number">
+                                <div class="input-wrapper">
+                                    <div class="input-icon-box"><i class="fas fa-id-card"></i></div>
+                                    <input type="text" name="pan_number" id="id_pan_number" maxlength="10" class="form-control custom-input" placeholder="e.g. ABCDE1234F" style="text-transform: uppercase;" value="{{ form_data.pan_number|default:'' }}" oninput="this.value = this.value.toUpperCase()">
+                                    <div class="input-focus-highlight"></div>
+                                </div>
+                                <div class="helper-text" id="panHelperText" style="color: #64748b; font-size: 0.78rem; margin-top: 5px;">
+                                    Optional for amounts under ₹5,000 without 80G benefit
+                                </div>
+                                <div class="invalid-feedback" id="pan_number_error"><i class="fas fa-exclamation-circle"></i> <span></span></div>
+                            </div>
+                        </div>
+
+                        <!-- Mobile Number -->
+                        <div class="col-md-6">
+                            <label class="form-label-top" for="id_mobile_number">Mobile Number<span class="asterisk">*</span></label>
+                            <div class="custom-input-group" id="group_mobile_number">
+                                <div class="input-wrapper">
+                                    <div class="input-icon-box"><i class="fas fa-phone"></i></div>
+                                    <input type="text" name="mobile_number" id="id_mobile_number" class="form-control custom-input" placeholder="e.g. 9876543210" value="{{ form_data.mobile_number|default:'' }}">
+                                    <div class="input-focus-highlight"></div>
+                                </div>
+                                <div class="invalid-feedback" id="mobile_number_error"><i class="fas fa-exclamation-circle"></i> <span></span></div>
+                            </div>
+                        </div>
+
+                        <!-- Email Address -->
+                        <div class="col-12">
+                            <label class="form-label-top" for="id_email">Email Address</label>
+                            <div class="custom-input-group" id="group_email">
+                                <div class="input-wrapper">
+                                    <div class="input-icon-box"><i class="fas fa-envelope"></i></div>
+                                    <input type="email" name="email" id="id_email" class="form-control custom-input" placeholder="john@example.com" value="{{ form_data.email|default:'' }}">
+                                    <div class="input-focus-highlight"></div>
+                                </div>
+                                {% if is_each %}
+                                <div class="helper-text" style="color: #64748b; font-size: 0.78rem; margin-top: 5px;">
+                                    A copy of donation receipt will be sent on this email address every month.
+                                </div>
+                                {% endif %}
+                                <div class="invalid-feedback" id="email_error"><i class="fas fa-exclamation-circle"></i> <span></span></div>
+                            </div>
+                        </div>
                     </div>
 
-                    <div class="form-nav" style="border-top: none; margin-top: 25px; flex-direction: column; gap: 16px;">
-                        <button type="button" class="btn-prev" onclick="goToStep(2)" style="width: 100%; justify-content: center;">
+                    {% if is_each %}
+                    <div class="each-total-card" id="eachTotalCardStep1">
+                        <div class="each-total-header">
+                            <h4 class="each-total-title">Total Donation</h4>
+                            <span class="each-total-amount">Rs. <span class="monthly-total-display">0</span> every month</span>
+                        </div>
+                        <p class="each-total-note">
+                            Starting <strong class="start-date-preview-display">{{ default_start_date|default:"next selected cycle date" }}</strong>, on every selected day of month, this amount will be deducted from your authorized bank account.<br>
+                            In order to discontinue donation, you can email us on <a href="mailto:info@ahinsadham.org">info@ahinsadham.org</a> with last donation receipt.
+                        </p>
+                        <p class="each-total-note mb-0">
+                            By clicking on "Continue to Authorize Monthly Donation", you agree to our <a href="https://darkblue-otter-952727.hostingersite.com/terms.html" target="_blank" rel="noopener">terms and conditions</a>.
+                        </p>
+                    </div>
+                    {% endif %}
+
+                    <div class="form-nav">
+                        <div></div>
+                        <!-- When amount >= 5000: Continue to Address -->
+                        <button type="button" class="btn-next" id="step1NextBtn" onclick="handleStep1Continue()">
+                            <span>Continue to Address</span> <i class="fas fa-arrow-right"></i>
+                        </button>
+                        <!-- When amount < 5000: Proceed to Payment directly -->
+                        <button type="submit" class="btn-submit-donation" id="step1SubmitBtn" style="width: auto;">
+                            <i class="fas fa-lock lock-icon"></i>
+                            <span>{% if is_each %}Continue to Verify E-Mandate{% else %}Proceed to Payment{% endif %}</span>
+                            <i class="fas fa-arrow-right"></i>
+                        </button>
+                    </div>
+                </div>
+
+                <!-- STEP 2: Address (Required only when amount > 5000) -->
+                <div class="form-section" id="step2">
+                    <div class="form-section-header">
+                        <div class="section-icon"><i class="fas fa-map-marked-alt"></i></div>
+                        <div class="section-header-text">
+                            <h3>Address & Location</h3>
+                            <p>Required for contributions exceeding ₹5,000</p>
+                        </div>
+                    </div>
+
+                    <div class="row">
+                        <div class="col-md-6">
+                            <label class="form-label-top" for="id_address_line_1">Address Line 1<span class="asterisk">*</span></label>
+                            <div class="custom-input-group" id="group_address_line_1">
+                                <div class="input-wrapper">
+                                    <div class="input-icon-box"><i class="fas fa-home"></i></div>
+                                    <input type="text" name="address_line_1" id="id_address_line_1" class="form-control custom-input" placeholder="House/Flat/Shop no., Building, Street" value="{{ form_data.address_line_1|default:'' }}">
+                                    <div class="input-focus-highlight"></div>
+                                </div>
+                                <div class="invalid-feedback" id="address_line_1_error"><i class="fas fa-exclamation-circle"></i> <span></span></div>
+                            </div>
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label-top" for="id_address_line_2">Address Line 2</label>
+                            <div class="custom-input-group" id="group_address_line_2">
+                                <div class="input-wrapper">
+                                    <div class="input-icon-box"><i class="fas fa-building"></i></div>
+                                    <input type="text" name="address_line_2" id="id_address_line_2" class="form-control custom-input" placeholder="Landmark, locality" value="{{ form_data.address_line_2|default:'' }}">
+                                    <div class="input-focus-highlight"></div>
+                                </div>
+                                <div class="invalid-feedback" id="address_line_2_error"><i class="fas fa-exclamation-circle"></i> <span></span></div>
+                            </div>
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label-top" for="id_area">Area/Town<span class="asterisk">*</span></label>
+                            <div class="custom-input-group" id="group_area">
+                                <div class="input-wrapper">
+                                    <div class="input-icon-box"><i class="fas fa-map-signs"></i></div>
+                                    <input type="text" name="area" id="id_area" class="form-control custom-input" placeholder="Borivali/Vashi/Bhujpur" value="{{ form_data.area|default:'' }}">
+                                    <div class="input-focus-highlight"></div>
+                                </div>
+                                <div class="invalid-feedback" id="area_error"><i class="fas fa-exclamation-circle"></i> <span></span></div>
+                            </div>
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label-top" for="id_postal_code">Postal Code<span class="asterisk">*</span></label>
+                            <div class="custom-input-group" id="group_postal_code">
+                                <div class="input-wrapper">
+                                    <div class="input-icon-box"><i class="fas fa-mail-bulk"></i></div>
+                                    <input type="text" name="postal_code" id="id_postal_code" class="form-control custom-input" placeholder="Enter postal code" maxlength="6" oninput="this.value = this.value.replace(/[^0-9]/g, '')" value="{{ form_data.postal_code|default:'' }}">
+                                    <div class="input-focus-highlight"></div>
+                                </div>
+                                <div class="invalid-feedback" id="postal_code_error"><i class="fas fa-exclamation-circle"></i> <span></span></div>
+                            </div>
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label-top" for="id_country">Country<span class="asterisk">*</span></label>
+                            <div class="custom-input-group" id="group_country">
+                                <div class="input-wrapper">
+                                    <div class="input-icon-box"><i class="fas fa-globe"></i></div>
+                                    <select name="country" id="id_country" class="form-control custom-input" data-selected-country="{{ form_data.country|default:'India' }}">
+                                        {% if form_data.country %}<option value="{{ form_data.country }}" selected>{{ form_data.country }}</option>{% else %}<option value="India" selected>India</option>{% endif %}
+                                    </select>
+                                    <div class="input-focus-highlight"></div>
+                                </div>
+                                <div class="invalid-feedback" id="country_error"><i class="fas fa-exclamation-circle"></i> <span></span></div>
+                            </div>
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label-top" for="id_state">State<span class="asterisk">*</span></label>
+                            <div class="custom-input-group" id="group_state">
+                                <div class="input-wrapper">
+                                    <div class="input-icon-box"><i class="fas fa-map"></i></div>
+                                    <select name="state" id="id_state" class="form-control custom-input" data-selected-state="{{ form_data.state|default:'' }}">
+                                        {% if form_data.state %}<option value="{{ form_data.state }}" selected>{{ form_data.state }}</option>{% else %}<option value="">Select State</option>{% endif %}
+                                    </select>
+                                    <div class="input-focus-highlight"></div>
+                                </div>
+                                <div class="invalid-feedback" id="state_error"><i class="fas fa-exclamation-circle"></i> <span></span></div>
+                            </div>
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label-top" for="id_city">City<span class="asterisk">*</span></label>
+                            <div class="custom-input-group" id="group_city">
+                                <div class="input-wrapper">
+                                    <div class="input-icon-box"><i class="fas fa-city"></i></div>
+                                    <select name="city" id="id_city" class="form-control custom-input" data-selected-city="{{ form_data.city|default:'' }}" {% if not form_data.city %}disabled{% endif %}>
+                                        {% if form_data.city %}<option value="{{ form_data.city }}" selected>{{ form_data.city }}</option>{% else %}<option value="">Select State first</option>{% endif %}
+                                    </select>
+                                    <div class="input-focus-highlight"></div>
+                                </div>
+                                <div class="invalid-feedback" id="city_error"><i class="fas fa-exclamation-circle"></i> <span></span></div>
+                            </div>
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label-top" for="id_native_postal_code">Native Postal Code</label>
+                            <div class="custom-input-group" id="group_native_postal_code">
+                                <div class="input-wrapper">
+                                    <div class="input-icon-box"><i class="fas fa-map-pin"></i></div>
+                                    <input type="text" name="native_postal_code" id="id_native_postal_code" class="form-control custom-input" placeholder="Enter native postal code" maxlength="6" oninput="this.value = this.value.replace(/[^0-9]/g, '')" value="{{ form_data.native_postal_code|default:'' }}">
+                                    <div class="input-focus-highlight"></div>
+                                </div>
+                                <div class="invalid-feedback" id="native_postal_code_error"><i class="fas fa-exclamation-circle"></i> <span></span></div>
+                            </div>
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label-top" for="id_native_place">Native Place</label>
+                            <div class="custom-input-group" id="group_native_place">
+                                <div class="input-wrapper">
+                                    <div class="input-icon-box"><i class="fas fa-tree"></i></div>
+                                    <input type="text" name="native_place" id="id_native_place" class="form-control custom-input" placeholder="Enter native place" value="{{ form_data.native_place|default:'' }}">
+                                    <div class="input-focus-highlight"></div>
+                                </div>
+                                <div class="invalid-feedback" id="native_place_error"><i class="fas fa-exclamation-circle"></i> <span></span></div>
+                            </div>
+                        </div>
+                    </div>
+
+                    {% if is_each %}
+                    <div class="each-total-card" id="eachTotalCardStep2">
+                        <div class="each-total-header">
+                            <h4 class="each-total-title">Total Donation</h4>
+                            <span class="each-total-amount">Rs. <span class="monthly-total-display">0</span> every month</span>
+                        </div>
+                        <p class="each-total-note">
+                            Starting <strong class="start-date-preview-display">{{ default_start_date|default:"next selected cycle date" }}</strong>, on every selected day of month, this amount will be deducted from your authorized bank account.<br>
+                            In order to discontinue donation, you can email us on <a href="mailto:info@ahinsadham.org">info@ahinsadham.org</a> with last donation receipt.
+                        </p>
+                        <p class="each-total-note mb-0">
+                            By clicking on "Continue to Authorize Monthly Donation", you agree to our <a href="https://darkblue-otter-952727.hostingersite.com/terms.html" target="_blank" rel="noopener">terms and conditions</a>.
+                        </p>
+                    </div>
+                    {% endif %}
+
+                    <div class="form-nav">
+                        <button type="button" class="btn-prev" onclick="goToStep(1)">
                             <i class="fas fa-arrow-left"></i> Back
                         </button>
-                        <button type="submit" class="btn-submit-donation" id="submitBtn">
+                        <button type="submit" class="btn-submit-donation" id="step2SubmitBtn" style="width: auto;">
                             <i class="fas fa-lock lock-icon"></i>
-                            <span>Proceed to Payment</span>
+                            <span>{% if is_each %}Continue to Verify E-Mandate{% else %}Proceed to Payment{% endif %}</span>
                             <i class="fas fa-arrow-right"></i>
                         </button>
                     </div>
@@ -1568,6 +1955,53 @@
 {% if not payment_result %}
 <script src="https://checkout.razorpay.com/v1/checkout.js"></script>
 <script>
+const IS_EACH_SCHEME = {{ is_each|yesno:"true,false" }};
+
+function updateMonthlyTotalDisplay() {
+    if (!IS_EACH_SCHEME) return;
+    const val = parseFloat(document.getElementById('id_donation_amount')?.value);
+    const displayVal = (!isNaN(val) && val > 0) ? val : 0;
+    document.querySelectorAll('.monthly-total-display').forEach(el => {
+        el.textContent = displayVal;
+    });
+}
+
+function computeDefaultStartDateIso(dayVal) {
+    const dayNum = parseInt(dayVal, 10) || 5;
+    const now = new Date();
+    let candidate = new Date(now.getFullYear(), now.getMonth(), dayNum, 10, 0, 0);
+    if (candidate.getTime() <= now.getTime() + 15 * 60 * 1000) {
+        candidate = new Date(now.getFullYear(), now.getMonth() + 1, dayNum, 10, 0, 0);
+    }
+    const y = candidate.getFullYear();
+    const m = String(candidate.getMonth() + 1).padStart(2, '0');
+    const d = String(candidate.getDate()).padStart(2, '0');
+    return `${y}-${m}-${d}`;
+}
+
+function syncStartDatePreview(recalculateFromDay) {
+    if (!IS_EACH_SCHEME) return;
+    const startInput = document.getElementById('id_start_date');
+    if (recalculateFromDay && startInput) {
+        const selectedDay = document.querySelector('input[name="donation_day"]:checked')?.value || '5';
+        startInput.value = computeDefaultStartDateIso(selectedDay);
+    }
+    const val = startInput?.value || 'next selected cycle date';
+    document.querySelectorAll('.start-date-preview-display').forEach(el => {
+        el.textContent = val;
+    });
+}
+
+document.querySelectorAll('input[name="donation_day"]').forEach(radio => {
+    radio.addEventListener('change', function() {
+        syncStartDatePreview(true);
+    });
+});
+document.getElementById('id_start_date')?.addEventListener('change', function() {
+    syncStartDatePreview(false);
+});
+syncStartDatePreview(false);
+
 (function() {
     // ── Hero Particles ──
     const pc = document.getElementById('heroParticles');
@@ -1597,6 +2031,9 @@
             this.classList.add('selected');
             if (amountInput) amountInput.value = this.dataset.amount;
             clearFieldError('donation_amount');
+            updateMonthlyTotalDisplay();
+            updatePanRequirement();
+            updateAddressStepVisibility();
         });
     });
 
@@ -1605,14 +2042,24 @@
             chips.forEach(c => {
                 c.classList.toggle('selected', c.dataset.amount === this.value);
             });
+            updateMonthlyTotalDisplay();
+            updatePanRequirement();
+            updateAddressStepVisibility();
         });
     }
 
-    // ── PAN Uppercase ──
+    // ── PAN Uppercase & 80G Checkbox ──
     const panInput = document.getElementById('id_pan_number');
     if (panInput) {
         panInput.addEventListener('input', function() {
             this.value = this.value.toUpperCase();
+        });
+    }
+
+    const want80gEl = document.getElementById('want80g');
+    if (want80gEl) {
+        want80gEl.addEventListener('change', function() {
+            updatePanRequirement();
         });
     }
 
@@ -1627,19 +2074,139 @@
         input.addEventListener('blur', function() {
             const group = this.closest('.custom-input-group');
             const name = this.id.replace('id_', '');
-            const requiredFields = ['first_name','last_name','pan_number','address','area','city','state','country','postal_code','mobile_number'];
+            const requiredFields = ['first_name','last_name','pan_number','address_line_1','area','city','state','country','postal_code','mobile_number'];
             if (requiredFields.includes(name) && this.value.trim()) {
                 group.classList.add('has-success');
                 setTimeout(() => group.classList.remove('has-success'), 1500);
             }
         });
     });
+
+    // Initial evaluation
+    updateMonthlyTotalDisplay();
+    updatePanRequirement();
+    updateAddressStepVisibility();
 })();
+
+// ── Donation Amount & Address Step Helper ──
+function getDonationAmount() {
+    const inputVal = parseFloat(document.getElementById('id_donation_amount')?.value);
+    if (!isNaN(inputVal) && inputVal > 0) return inputVal;
+
+    const schemeAmt = parseFloat(document.getElementById('scheme_amount')?.value);
+    if (!isNaN(schemeAmt) && schemeAmt > 0) return schemeAmt;
+
+    const initialAmt = parseFloat("{{ initial_amount|default:'0' }}");
+    if (!isNaN(initialAmt) && initialAmt > 0) return initialAmt;
+
+    return 0;
+}
+
+function shouldSkipAddress() {
+    const amt = getDonationAmount();
+    return amt < 5000;
+}
+
+function updatePanRequirement() {
+    const amt = getDonationAmount();
+    const want80g = document.getElementById('want80g')?.checked;
+    const isMandatory = (amt >= 5000) || want80g;
+
+    const panAsterisk = document.getElementById('panAsterisk');
+    const panStatusBadge = document.getElementById('panStatusBadge');
+    const panHelperText = document.getElementById('panHelperText');
+    const panInput = document.getElementById('id_pan_number');
+
+    if (isMandatory) {
+        if (panAsterisk) panAsterisk.style.display = 'inline';
+        if (panStatusBadge) {
+            panStatusBadge.textContent = 'Mandatory';
+            panStatusBadge.className = 'pan-badge-mandatory';
+        }
+        if (panInput) {
+            panInput.setAttribute('required', 'required');
+            panInput.setAttribute('aria-required', 'true');
+        }
+        if (panHelperText) {
+            let reasons = [];
+            if (amt >= 5000) reasons.push('Amount ≥ ₹5,000');
+            if (want80g) reasons.push('80G Benefit selected');
+            panHelperText.textContent = `PAN is mandatory when amount ≥ ₹5,000 or 80G benefit is selected (${reasons.join(' & ')}).`;
+            panHelperText.style.color = '#b91c1c';
+        }
+    } else {
+        if (panAsterisk) panAsterisk.style.display = 'none';
+        if (panStatusBadge) {
+            panStatusBadge.textContent = 'Optional';
+            panStatusBadge.className = 'pan-badge-optional';
+        }
+        if (panInput) {
+            panInput.removeAttribute('required');
+            panInput.removeAttribute('aria-required');
+        }
+        if (panHelperText) {
+            panHelperText.textContent = 'Optional for amounts under ₹5,000 without 80G benefit';
+            panHelperText.style.color = '#64748b';
+        }
+        clearFieldError('pan_number');
+    }
+}
+
+function updateAddressStepVisibility() {
+    const skip = shouldSkipAddress();
+    const step2Indicator = document.getElementById('stepIndicator2');
+    const conn2 = document.getElementById('conn2');
+    const step1NextBtn = document.getElementById('step1NextBtn');
+    const step1SubmitBtn = document.getElementById('step1SubmitBtn');
+
+    if (step2Indicator && conn2) {
+        if (skip) {
+            step2Indicator.style.display = 'none';
+            conn2.style.display = 'none';
+        } else {
+            step2Indicator.style.display = 'flex';
+            conn2.style.display = 'block';
+        }
+    }
+
+    if (step1NextBtn && step1SubmitBtn) {
+        if (skip) {
+            step1NextBtn.style.display = 'none';
+            step1SubmitBtn.style.display = 'inline-flex';
+        } else {
+            step1NextBtn.style.display = 'inline-flex';
+            step1SubmitBtn.style.display = 'none';
+        }
+    }
+}
+
+function handleStep1Continue() {
+    if (!validateStep(1)) return;
+    if (shouldSkipAddress()) {
+        const form = document.getElementById('donationForm');
+        const submitEvent = new Event('submit', { cancelable: true, bubbles: true });
+        form.dispatchEvent(submitEvent);
+    } else {
+        goToStep(2);
+    }
+}
+
+function handleStep3Back() {
+    if (shouldSkipAddress()) {
+        goToStep(1);
+    } else {
+        goToStep(2);
+    }
+}
 
 // ── Step Navigation ──
 let currentStep = 1;
 
 function goToStep(step) {
+    if (step === 2 && shouldSkipAddress()) {
+        return;
+    }
+
     if (step > currentStep) {
         if (!validateStep(currentStep)) return;
     }
@@ -1658,8 +2225,16 @@ function goToStep(step) {
     });
 
     // Update connectors
-    document.getElementById('conn1').classList.toggle('filled', step > 1);
-    document.getElementById('conn2').classList.toggle('filled', step > 2);
+    const skip = shouldSkipAddress();
+    if (skip) {
+        const c1 = document.getElementById('conn1');
+        if (c1) c1.classList.toggle('filled', step === 3);
+    } else {
+        const c1 = document.getElementById('conn1');
+        const c2 = document.getElementById('conn2');
+        if (c1) c1.classList.toggle('filled', step > 1);
+        if (c2) c2.classList.toggle('filled', step > 2);
+    }
 
     currentStep = step;
 
@@ -1672,6 +2247,8 @@ function goToStep(step) {
 document.querySelectorAll('.step-item').forEach(item => {
     item.addEventListener('click', function() {
         const step = parseInt(this.dataset.step);
+        if (step === 2 && shouldSkipAddress()) return;
+        if (step === 3) return;
         if (step < currentStep) goToStep(step);
     });
 });
@@ -1710,30 +2287,54 @@ function validateField(fieldId, fieldName) {
 
 function validateStep(step) {
     let valid = true;
-    const s1Fields = ['id_first_name', 'id_last_name', 'id_pan_number', 'id_mobile_number'];
-    const s1Names = ['first_name', 'last_name', 'pan_number', 'mobile_number'];
-    const s2Fields = ['id_address', 'id_area', 'id_city', 'id_state', 'id_country', 'id_postal_code'];
-    const s2Names = ['address', 'area', 'city', 'state', 'country', 'postal_code'];
-    let fields, names;
-    if (step === 1) { fields = s1Fields; names = s1Names; }
-    else if (step === 2) { fields = s2Fields; names = s2Names; }
-    else return true;
+    const s1Fields = ['id_first_name', 'id_last_name', 'id_mobile_number'];
+    const s1Names = ['first_name', 'last_name', 'mobile_number'];
 
-    fields.forEach((fId, i) => {
-        if (!validateField(fId, names[i])) valid = false;
-    });
+    const s2Fields = ['id_address_line_1', 'id_area', 'id_city', 'id_state', 'id_country', 'id_postal_code'];
+    const s2Names = ['address_line_1', 'area', 'city', 'state', 'country', 'postal_code'];
 
-    // Mobile check
     if (step === 1) {
+        s1Fields.forEach((fId, i) => {
+            if (!validateField(fId, s1Names[i])) valid = false;
+        });
+
+        // Donation Amount validation
+        const amtInput = document.getElementById('id_donation_amount');
+        if (!amtInput || !amtInput.value.trim()) {
+            showFieldError('donation_amount', 'This field is required.');
+            valid = false;
+        } else {
+            const parsedAmt = parseFloat(amtInput.value.trim());
+            if (isNaN(parsedAmt) || parsedAmt <= 0) {
+                showFieldError('donation_amount', 'Enter a valid amount.');
+                valid = false;
+            } else if (IS_EACH_SCHEME && (parsedAmt < 1 || !Number.isInteger(parsedAmt) || parsedAmt % 1 !== 0)) {
+                showFieldError('donation_amount', 'Monthly donation amount must be at least ₹1 and in multiples of ₹1.');
+                valid = false;
+            } else {
+                clearFieldError('donation_amount');
+            }
+        }
+
         // PAN validation
+        const amt = getDonationAmount();
+        const want80g = document.getElementById('want80g')?.checked;
+        const isPanMandatory = (amt >= 5000) || want80g;
         const pan = document.getElementById('id_pan_number');
-        if (pan && pan.value.trim()) {
+        const panVal = pan ? pan.value.trim().toUpperCase() : '';
+
+        if (isPanMandatory && !panVal) {
+            showFieldError('pan_number', 'PAN is mandatory when amount ≥ ₹5,000 or 80G benefit is selected.');
+            valid = false;
+        } else if (panVal) {
             const panPattern = /^[A-Z]{5}[0-9]{4}[A-Z]$/i;
-            if (!panPattern.test(pan.value.trim())) {
+            if (!panPattern.test(panVal)) {
                 showFieldError('pan_number', 'Enter a valid 10-character PAN (e.g. ABCDE1234F).');
                 valid = false;
             }
         }
+
+        // Mobile check
         const mob = document.getElementById('id_mobile_number');
         if (mob && mob.value.trim()) {
             const digits = mob.value.replace(/\D/g, '');
@@ -1742,11 +2343,39 @@ function validateStep(step) {
                 valid = false;
             }
         }
+
+        // Email check
         const email = document.getElementById('id_email');
         if (email && email.value.trim() && !/^\S+@\S+\.\S+$/.test(email.value.trim())) {
             showFieldError('email', 'Enter a valid email address.');
             valid = false;
         }
+    } else if (step === 2) {
+        if (shouldSkipAddress()) return true;
+
+        s2Fields.forEach((fId, i) => {
+            if (!validateField(fId, s2Names[i])) valid = false;
+        });
+
+        const postal = document.getElementById('id_postal_code');
+        if (postal && postal.value.trim()) {
+            const pVal = postal.value.trim();
+            if (!/^\d{6}$/.test(pVal)) {
+                showFieldError('postal_code', 'Enter a valid 6-digit postal code.');
+                valid = false;
+            }
+        }
+
+        const natPostal = document.getElementById('id_native_postal_code');
+        if (natPostal && natPostal.value.trim()) {
+            const npVal = natPostal.value.trim();
+            if (!/^\d{6}$/.test(npVal)) {
+                showFieldError('native_postal_code', 'Enter a valid 6-digit postal code.');
+                valid = false;
+            }
+        }
+    } else {
+        return true;
     }
 
     if (!valid) {
@@ -1760,12 +2389,10 @@ function validateStep(step) {
 function validateForm() {
     let valid = true;
 
-    // Validate all steps
-    for (let s = 1; s <= 2; s++) {
-        if (!validateStep(s)) valid = false;
-    }
+    // Validate Step 1
+    if (!validateStep(1)) valid = false;
 
-    // Amount
+    // Amount validation
     clearFieldError('donation_amount');
     const amountEl = document.getElementById('id_donation_amount');
     const amountVal = amountEl && amountEl.value ? parseFloat(amountEl.value) : NaN;
@@ -1773,12 +2400,32 @@ function validateForm() {
     if (isNaN(amountVal) || amountVal <= 0) {
         showFieldError('donation_amount', 'Please enter a valid amount.');
         valid = false;
+    } else if (IS_EACH_SCHEME && (amountVal < 500 || !Number.isInteger(amountVal) || amountVal % 500 !== 0)) {
+        showFieldError('donation_amount', 'Monthly donation amount must be at least ₹500 and in multiples of ₹500.');
+        valid = false;
+    }
+
+    // Step 2 validation if amount >= 5000
+    if (!shouldSkipAddress()) {
+        if (!validateStep(2)) {
+            valid = false;
+            goToStep(2);
+            const firstErr = document.querySelector('#step2 .has-error');
+            if (firstErr) firstErr.scrollIntoView({ behavior: 'smooth', block: 'center' });
+            return false;
+        }
     }
 
     if (!valid) {
-        goToStep(3);
-        const firstErr = document.querySelector('#step3 .has-error');
-        if (firstErr) firstErr.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        if (!validateStep(1)) {
+            goToStep(1);
+            const firstErr = document.querySelector('#step1 .has-error');
+            if (firstErr) firstErr.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        } else if (!shouldSkipAddress() && !validateStep(2)) {
+            goToStep(2);
+            const firstErr = document.querySelector('#step2 .has-error');
+            if (firstErr) firstErr.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        }
     }
 
     return valid;
@@ -1788,6 +2435,17 @@ function validateForm() {
 document.getElementById('donationForm').addEventListener('submit', function(e) {
     e.preventDefault();
     if (!validateForm()) return;
+
+    // Highlight Payment step in indicator
+    const step3Indicator = document.getElementById('stepIndicator3');
+    if (step3Indicator) {
+        step3Indicator.classList.add('active');
+        if (shouldSkipAddress()) {
+            document.getElementById('conn1')?.classList.add('filled');
+        } else {
+            document.getElementById('conn2')?.classList.add('filled');
+        }
+    }
 
     const loader = document.getElementById('loaderOverlay');
     const loaderText = document.getElementById('loaderText');
@@ -1820,10 +2478,14 @@ document.getElementById('donationForm').addEventListener('submit', function(e) {
 
         // Mock flow
         if (data.is_mock) {
-            loaderText.textContent = 'Confirming your donation...';
+            loaderText.textContent = data.is_subscription ? 'Confirming your e-Mandate...' : 'Confirming your donation...';
             const pv = new FormData();
             pv.append('is_mock', 'true');
-            pv.append('razorpay_order_id', data.order.id);
+            if (data.is_subscription && data.subscription) {
+                pv.append('razorpay_subscription_id', data.subscription.id);
+            } else if (data.order) {
+                pv.append('razorpay_order_id', data.order.id);
+            }
             const csrftoken = (function getCookie(name) {
                 let cookieValue = null;
                 if (document.cookie && document.cookie !== '') {
@@ -1852,15 +2514,55 @@ document.getElementById('donationForm').addEventListener('submit', function(e) {
             return;
         }
 
-        // Real Razorpay flow
-        const order = data.order;
-        const options = {
+        // Real Razorpay flow (Subscription e-Mandate or One-Time Order)
+        const isSubscription = Boolean(data.is_subscription && data.subscription);
+        const options = isSubscription ? {
             key: data.key_id,
-            amount: order.amount,
-            currency: order.currency,
+            subscription_id: data.subscription.id,
+            name: 'Ahinsadham',
+            description: 'Monthly Recurring Donation (e-Mandate)',
+            handler: function(response) {
+                loaderText.textContent = 'Verifying your e-Mandate...';
+                loader.classList.add('active');
+                const pv = new FormData();
+                pv.append('razorpay_payment_id', response.razorpay_payment_id);
+                pv.append('razorpay_subscription_id', response.razorpay_subscription_id || data.subscription.id);
+                pv.append('razorpay_signature', response.razorpay_signature);
+                const csrftoken = (function getCookie(name) {
+                    let cookieValue = null;
+                    if (document.cookie && document.cookie !== '') {
+                        const cookies = document.cookie.split(';');
+                        for (let i = 0; i < cookies.length; i++) {
+                            const cookie = cookies[i].trim();
+                            if (cookie.substring(0, name.length + 1) === (name + '=')) {
+                                cookieValue = decodeURIComponent(cookie.substring(name.length + 1));
+                                break;
+                            }
+                        }
+                    }
+                    return cookieValue;
+                })('csrftoken');
+
+                fetch('{% url "payment_verify" %}', { method: 'POST', body: pv, headers: { 'X-CSRFToken': csrftoken } })
+                .then(r => { if (!r.ok) throw new Error('Server returned ' + r.status); return r.json(); })
+                .then(resp => {
+                    window.location.href = (resp && resp.success) ? resp.redirect_url : '{% url "payment_failed" %}';
+                }).catch(() => { window.location.href = '{% url "payment_failed" %}'; });
+            },
+            modal: { ondismiss: function() { loader.classList.remove('active'); const s3 = document.getElementById('stepIndicator3'); if (s3) s3.classList.remove('active'); } },
+            prefill: {
+                name: `${document.getElementById('id_first_name')?.value || ''} ${document.getElementById('id_middle_name')?.value || ''} ${document.getElementById('id_last_name')?.value || ''}`.replace(/\s+/g, ' ').trim(),
+                email: document.getElementById('id_email') ? document.getElementById('id_email').value : '',
+                contact: document.getElementById('id_mobile_number') ? document.getElementById('id_mobile_number').value : ''
+            },
+            theme: { color: '#1B4332' }
+        } : {
+            key: data.key_id,
+            amount: data.order.amount,
+            currency: data.order.currency,
             name: 'Ahinsadham',
             description: 'Donation',
-            order_id: order.id,
+            order_id: data.order.id,
             handler: function(response) {
                 loaderText.textContent = 'Verifying your payment...';
                 loader.classList.add('active');
@@ -1889,7 +2591,7 @@ document.getElementById('donationForm').addEventListener('submit', function(e) {
                     window.location.href = (resp && resp.success) ? resp.redirect_url : '{% url "payment_failed" %}';
                 }).catch(() => { window.location.href = '{% url "payment_failed" %}'; });
             },
-            modal: { ondismiss: function() { loader.classList.remove('active'); } },
+            modal: { ondismiss: function() { loader.classList.remove('active'); const s3 = document.getElementById('stepIndicator3'); if (s3) s3.classList.remove('active'); } },
             prefill: {
                 name: `${document.getElementById('id_first_name')?.value || ''} ${document.getElementById('id_middle_name')?.value || ''} ${document.getElementById('id_last_name')?.value || ''}`.replace(/\s+/g, ' ').trim(),
                 email: document.getElementById('id_email') ? document.getElementById('id_email').value : '',
@@ -1901,6 +2603,8 @@ document.getElementById('donationForm').addEventListener('submit', function(e) {
         const rzp = new Razorpay(options);
         rzp.on('payment.failed', function(response) {
             loader.classList.remove('active');
+            const s3 = document.getElementById('stepIndicator3');
+            if (s3) s3.classList.remove('active');
             showToast('Payment failed: ' + response.error.description, 'error');
         });
         loader.classList.remove('active');

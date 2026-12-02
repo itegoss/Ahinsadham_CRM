@@ -98,3 +98,96 @@ def send_donation_success_email(donation, recipient_email=None):
     except Exception as e:
         logger.error(f"Failed to send donation success email to {recipient_email} for Donation ID {donation.id}: {e}", exc_info=True)
         return False
+
+
+def send_mandate_status_email(mandate, event_kind, extra=None):
+    """Send non-blocking ACH mandate authorization, failure, pause, resume, or cancellation emails."""
+    extra = extra or {}
+    donor = getattr(mandate, "donor", None)
+    recipient_email = (getattr(donor, "email", None) or "").strip().lower()
+    if not recipient_email:
+        logger.info(
+            "Skipping mandate %s email for Mandate ID %s: donor has no email.",
+            event_kind,
+            getattr(mandate, "id", None),
+        )
+        return False
+
+    if not getattr(settings, "EMAIL_HOST", None) or not getattr(settings, "EMAIL_HOST_USER", None):
+        logger.info(
+            "Skipping mandate %s email for Mandate ID %s: email host not configured.",
+            event_kind,
+            getattr(mandate, "id", None),
+        )
+        return False
+
+    donor_name = (
+        " ".join(filter(None, [donor.first_name, donor.middle_name, donor.last_name])).strip()
+        if donor
+        else "Valued Donor"
+    ) or "Valued Donor"
+
+    titles = {
+        "authorized": ("E-Mandate Authorized | Ahinsadham", "Your Monthly Recurring Donation E-Mandate Is Registered"),
+        "failed": ("Recurring Donation Debit Failed | Ahinsadham", "Action Needed: Monthly Recurring Debit Could Not Complete"),
+        "halted": ("Recurring Donation Mandate Halted | Ahinsadham", "Your Recurring Donation Mandate Has Been Halted"),
+        "cancelled": ("Recurring Donation Mandate Cancelled | Ahinsadham", "Your Recurring Donation Mandate Has Been Cancelled"),
+        "paused": ("Recurring Donation Mandate Paused | Ahinsadham", "Your Recurring Donation Mandate Is Paused"),
+        "resumed": ("Recurring Donation Mandate Resumed | Ahinsadham", "Your Recurring Donation Mandate Is Active Again"),
+    }
+    subject, heading = titles.get(
+        event_kind,
+        ("Recurring Donation Update | Ahinsadham", "Update on Your Monthly Recurring Donation Mandate"),
+    )
+    reason = extra.get("reason") or getattr(mandate, "last_error_description", "") or ""
+    payment_id = extra.get("payment_id") or "-"
+    start_str = mandate.start_at.strftime("%d-%b-%Y") if mandate.start_at else "-"
+    reason_row = f"<p><strong>Details:</strong> {reason}</p>" if reason else ""
+
+    html_content = f"""
+    <div style="font-family: Arial, sans-serif; color: #1e293b; max-width: 600px; margin: 0 auto; border: 1px solid #e2e8f0; border-radius: 10px; overflow: hidden;">
+      <div style="background: #064E3B; color: #ffffff; padding: 18px 24px;">
+        <h2 style="margin: 0; font-size: 18px;">{heading}</h2>
+      </div>
+      <div style="padding: 20px 24px; line-height: 1.6;">
+        <p>Dear {donor_name},</p>
+        <p>Thank you for supporting <strong>Ahinsadham</strong> through automated monthly giving.</p>
+        <div style="background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px; padding: 14px 16px; margin: 14px 0;">
+          <p style="margin: 4px 0;"><strong>Subscription ID:</strong> {mandate.subscription_id}</p>
+          <p style="margin: 4px 0;"><strong>Monthly Amount:</strong> Rs. {mandate.monthly_amount}</p>
+          <p style="margin: 4px 0;"><strong>Debit Day:</strong> Every {mandate.donation_day}th of Month</p>
+          <p style="margin: 4px 0;"><strong>Cycle Start Date:</strong> {start_str}</p>
+          <p style="margin: 4px 0;"><strong>Mandate Status:</strong> {mandate.status.title()}</p>
+          {f'<p style="margin: 4px 0;"><strong>Payment Reference:</strong> {payment_id}</p>' if payment_id != '-' else ''}
+          {reason_row}
+        </div>
+        <p>If you have any questions or wish to update your mandate, please reply to <a href="mailto:info@ahinsadham.org">info@ahinsadham.org</a>.</p>
+        <p style="margin-bottom: 0;">Warm regards,<br><strong>Ahinsadham Team</strong></p>
+      </div>
+    </div>
+    """
+    text_content = strip_tags(html_content)
+    try:
+        email_msg = EmailMultiAlternatives(
+            subject=subject,
+            body=text_content,
+            from_email=settings.EMAIL_HOST_USER,
+            to=[recipient_email],
+        )
+        email_msg.attach_alternative(html_content, "text/html")
+        email_msg.send(fail_silently=False)
+        logger.info(
+            "Sent mandate %s email to %s for subscription %s",
+            event_kind,
+            recipient_email,
+            mandate.subscription_id,
+        )
+        return True
+    except Exception as exc:
+        logger.warning(
+            "Failed to send mandate %s email for subscription %s: %s",
+            event_kind,
+            mandate.subscription_id,
+            exc,
+        )
+        return False

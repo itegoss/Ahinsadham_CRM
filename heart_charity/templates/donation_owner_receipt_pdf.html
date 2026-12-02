@@ -265,7 +265,7 @@ table {
     <td><b>80G Benefit :</b> {% if payment.want_80g %}Yes (Eligible){% else %}No{% endif %}</td>
 </tr>
 <tr>
-    <td><b>Collector :</b> {{ payment.verified_by|default:"-" }}</td>
+    <td><b>Collector :</b> {{ payment.collector_display_name|default:"-" }}</td>
     <td><b>Mobile :</b> {% if payment.mobile_number %}{{ payment.mobile_number }}{% elif donor %}{{ donor.contact_number|default:"-" }}{% else %}-{% endif %}</td>
 </tr>
 </table>

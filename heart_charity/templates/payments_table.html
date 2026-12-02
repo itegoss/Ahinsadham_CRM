@@ -607,7 +607,7 @@
           <span class="text-muted">N/A</span>
           {% endif %}
         </td>
-        <td>{{ owner.donation_box.box_owner_details.first.business_name|default:'—' }}</td>
+        <td>{{ owner.donation_box.owner_detail.business_name|default:'—' }}</td>
         <td>{% if owner.first_name %}{{ owner.first_name }} {{ owner.last_name }}{% else %}{{ owner.owner.first_name }} {{ owner.owner.last_name }}{% endif %}</td>
         <td>₹{{ owner.amount }}</td>
         <td>{{ owner.payment_mode.lookup_name|default:owner.payment_mode|default:'—' }}</td>

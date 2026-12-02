@@ -6,15 +6,16 @@ from django.conf.urls.static import static
 urlpatterns = [
     path('admin/', admin.site.urls),
 
-    # Social auth MUST come before your app URLs
     path('auth/', include('social_django.urls', namespace='social')),
 
-    # Your app URLs
     path('', include('heart_charity.urls')),  
 ]
 
-# For serving media files in development
-# urlpatterns += static(settings.MEDIA_URL, document_root=settings.MEDIA_ROOT)
 if settings.DEBUG:
     urlpatterns += static(settings.MEDIA_URL, document_root = settings.MEDIA_ROOT)
     urlpatterns += static(settings.STATIC_URL, document_root = settings.STATIC_URL)
+
+handler400 = "heart_charity.error_handlers.custom_bad_request"
+handler403 = "heart_charity.error_handlers.custom_permission_denied"
+handler404 = "heart_charity.error_handlers.custom_page_not_found"
+handler500 = "heart_charity.error_handlers.custom_server_error"

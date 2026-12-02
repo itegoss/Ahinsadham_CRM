@@ -453,7 +453,8 @@
     display: flex;
     height: calc(100vh - var(--gcp-header-height, 70px)) !important;
     min-height: calc(100vh - var(--gcp-header-height, 70px)) !important;
-    background: linear-gradient(to right, var(--gcp-brand-primary, #064E3B) var(--gcp-sidebar-width, 260px), var(--gcp-bg, #F8FAFC) var(--gcp-sidebar-width, 260px)) !important;
+    background: linear-gradient(to right, var(--gcp-brand-primary, #064E3B) var(--gcp-sidebar-width, 260px), var(--gcp-bg, #F8FAFC) var(--gcp-sidebar-width, 260px));
+    background-color: var(--gcp-bg, #F8FAFC);
     position: relative;
     width: 100% !important;
     max-width: 100vw !important;
@@ -461,6 +462,14 @@
     padding-top: 0 !important;
     border-top: none !important;
     overflow: hidden !important;
+  }
+  .dashboard-container.sidebar-collapsed,
+  .dashboard-container:has(.sidebar-wrapper.collapsed) {
+    background: linear-gradient(to right, var(--gcp-brand-primary, #064E3B) var(--gcp-sidebar-collapsed-width, 68px), var(--gcp-bg, #F8FAFC) var(--gcp-sidebar-collapsed-width, 68px)) !important;
+  }
+  .content,
+  .main-content {
+    background-color: var(--gcp-bg, #F8FAFC) !important;
   }
   .sidebar-wrapper {
     margin-top: 0 !important;
@@ -967,6 +976,10 @@ table tbody tr.soft-deleted-row:hover td,
         <i class="bi bi-cash-stack"></i>
         <span class="sidebar-text">Other Donation</span>
       </a>
+      <a class="tab-btn" href="{% url 'ach_mandate_list' %}">
+        <i class="bi bi-arrow-repeat"></i>
+        <span class="sidebar-text">ACH Recurring</span>
+      </a>
 
       <!-- PEOPLE & OPERATIONS -->
       <div class="sidebar-section-label">People &amp; Operations</div>
@@ -1103,6 +1116,9 @@ table tbody tr.soft-deleted-row:hover td,
       {% endif %}
       {% if "Donation Module" in allowed_modules %}
       <a class="tab-btn" data-tab="Donation Module"><i class="bi bi-cash-stack"></i><span class="sidebar-text">Other Donation</span></a>
+      {% endif %}
+      {% if "ACH Recurring Donations" in allowed_modules or "Donation Module" in allowed_modules %}
+      <a class="tab-btn" href="{% url 'ach_mandate_list' %}"><i class="bi bi-arrow-repeat"></i><span class="sidebar-text">ACH Recurring</span></a>
       {% endif %}
       {% endif %}
 
@@ -3311,8 +3327,9 @@ table tbody tr.soft-deleted-row:hover td,
                           class="fa-solid fa-plus"></i></a>
                       {% endif %}
                       {% if permissions.can_add %}
-                      <form method="GET" action="{% url 'download_donor_report' %}" class="d-inline m-0 p-0">
-                        <input type="hidden" name="type" value="Employee">
+                      <form method="GET" action="{% url 'search_employee' %}" class="d-inline m-0 p-0">
+                        <input type="hidden" name="emp_q" value="{{ emp_q|default:'' }}">
+                        <input type="hidden" name="download" value="1">
                         <button type="submit" class="table-action-download-btn" title="Download Report"><i
                             class="bi bi-download"></i></button>
                       </form>
@@ -4188,12 +4205,16 @@ table tbody tr.soft-deleted-row:hover td,
             style="background:#fff; padding:22px 20px 24px; border-radius:16px; width:88%; max-width:360px; position:absolute; top:50%; left:50%; transform:translate(-50%, -50%); text-align:center; box-shadow:0 15px 40px rgba(0,0,0,0.25);">
             <span onclick="closeQrPopup()"
               style="position:absolute; right:14px; top:10px; cursor:pointer; font-size:22px; font-weight:bold; color:#64748b;"> × </span>
-            <h5 id="qrModalTitle" style="margin-bottom:14px; color: #166534; font-weight:700; font-size:16.5px; cursor:pointer; user-select:none; transition:color 0.2s;" title="QR Code">QR Code</h5>
-            <div style="background:#f8fafc; border-radius:12px; padding:10px; display:inline-block; margin-bottom:18px; border:1px solid #e2e8f0;">
+            <h5 id="qrModalTitle" style="margin-bottom:14px; color: #166534; font-weight:700; font-size:16.5px; user-select:none;" title="QR Code">QR Code</h5>
+            <div style="background:#f8fafc; border-radius:12px; padding:10px; display:inline-block; margin-bottom:10px; border:1px solid #e2e8f0;">
               <img id="qrImage" src="" style="width:160px; height:160px; object-fit:contain; display:block;">
             </div>
+            <!-- Box ID Display directly below QR code -->
+            <div id="qrBoxIdContainer" style="margin-bottom:16px; font-size:14px; font-weight:600; color:#334155; text-align:center; letter-spacing:0.2px;">
+              Box ID: <span id="qrBoxIdText" style="color:#166534; font-weight:700;">—</span>
+            </div>
             <div style="display:flex; justify-content:center; align-items:center; gap:8px;">
-              <a id="qrDownload" href="#" download title="Download QR Code" class="btn btn-outline-success"
+              <a id="qrDownload" href="#" onclick="downloadQrImage(event); return false;" title="Download QR Code" class="btn btn-outline-success"
                 style="display:inline-flex; align-items:center; justify-content:center; gap:4px; font-size:11.5px; font-weight:700; padding:6px 12px; border-radius:6px; letter-spacing:0.3px; text-transform:uppercase; white-space:nowrap; height:32px;">
                 <i class="bi bi-download" style="font-size:12px;"></i> Download QR
               </a>
@@ -4329,8 +4350,6 @@ table tbody tr.soft-deleted-row:hover td,
                       {% else %}
                         {{ box.owner_detail.first_name }} {{ box.owner_detail.last_name }}
                       {% endif %}
-                    {% elif box.box_owner_details.first %}
-                      {{ box.box_owner_details.first }}
                     {% else %}
                       —
                     {% endif %}
@@ -4472,8 +4491,6 @@ table tbody tr.soft-deleted-row:hover td,
                       {% else %}
                         {{ box.owner_detail.first_name }} {{ box.owner_detail.last_name }}
                       {% endif %}
-                    {% elif box.box_owner_details.first %}
-                      {{ box.box_owner_details.first }}
                     {% else %}
                       —
                     {% endif %}
@@ -5664,47 +5681,99 @@ table tbody tr.soft-deleted-row:hover td,
 </script>
 
 <script>
+  let currentQrData = {
+    imageUrl: '',
+    boxId: '',
+    downloadUrl: ''
+  };
+
   function openQrPopup(imageUrl, keyId, donationId, boxId) {
-    document.getElementById("qrImage").src = imageUrl;
+    const qrImg = document.getElementById("qrImage");
+    if (qrImg) {
+      qrImg.src = imageUrl;
+    }
+
+    // Determine Box ID for display and filename (Daanpeti / Donation ID string, e.g. DP_0024)
+    const effectiveBoxId = donationId || boxId || '';
+    const downloadParam = boxId || donationId || '';
+    const directDownloadUrl = downloadParam ? `/danpeti/qr/download/${encodeURIComponent(downloadParam)}/` : imageUrl;
+
+    currentQrData = {
+      imageUrl: imageUrl,
+      boxId: effectiveBoxId,
+      downloadUrl: directDownloadUrl
+    };
+
+    // Update Box ID text directly below QR image
+    const boxIdTextEl = document.getElementById("qrBoxIdText");
+    if (boxIdTextEl) {
+      boxIdTextEl.innerText = effectiveBoxId || '—';
+    }
+
+    // Maintain Open Form button functionality
     const formUrl = boxId ? `/danpeti/donation/${boxId}/` : (donationId ? `/danpeti/donation/${donationId}/` : "#");
     const openBtn = document.getElementById("qrOpenBtn");
     if (openBtn) {
       openBtn.href = formUrl;
     }
-    document.getElementById("qrDownload").href = imageUrl;
 
-    const displayId = donationId || boxId || '';
+    // Update download button data attributes and direct attachment href
+    const dlBtn = document.getElementById("qrDownload");
+    if (dlBtn) {
+      dlBtn.dataset.url = imageUrl;
+      dlBtn.dataset.boxId = effectiveBoxId;
+      dlBtn.dataset.downloadUrl = directDownloadUrl;
+      dlBtn.href = directDownloadUrl;
+      dlBtn.setAttribute("download", `DonationBox_QR_${effectiveBoxId}.png`);
+    }
+
     const titleEl = document.getElementById("qrModalTitle");
-    const qrImg = document.getElementById("qrImage");
-
     if (titleEl) {
       titleEl.innerText = 'QR Code';
-      titleEl.title = displayId ? `Daanpeti ID: ${displayId}` : 'QR Code';
-      titleEl.dataset.danpetiId = displayId;
-
-      titleEl.onmouseenter = function () {
-        if (this.dataset.danpetiId) {
-          this.innerText = `Daanpeti ID: ${this.dataset.danpetiId}`;
-        }
-      };
-      titleEl.onmouseleave = function () {
-        this.innerText = 'QR Code';
-      };
+      titleEl.title = effectiveBoxId ? `Box ID: ${effectiveBoxId}` : 'QR Code';
     }
 
     if (qrImg) {
-      qrImg.title = displayId ? `Daanpeti ID: ${displayId}` : 'QR Code';
+      qrImg.title = effectiveBoxId ? `Box ID: ${effectiveBoxId}` : 'QR Code';
     }
 
     document.getElementById("qrModal").style.display = "block";
   }
+
   function closeQrPopup() {
     document.getElementById("qrModal").style.display = "none";
-    document.getElementById("qrImage").src = "";
-    const titleEl = document.getElementById("qrModalTitle");
-    if (titleEl) {
-      titleEl.innerText = 'QR Code';
+    const qrImg = document.getElementById("qrImage");
+    if (qrImg) {
+      qrImg.src = "";
     }
+    const boxIdTextEl = document.getElementById("qrBoxIdText");
+    if (boxIdTextEl) {
+      boxIdTextEl.innerText = "—";
+    }
+    currentQrData = { imageUrl: '', boxId: '', downloadUrl: '' };
+  }
+
+  function downloadQrImage(e) {
+    if (e && e.preventDefault) {
+      e.preventDefault();
+    }
+    const boxId = currentQrData.boxId || "box";
+    const safeBoxId = String(boxId).replace(/[^a-zA-Z0-9_-]/g, "_") || "box";
+    const filename = `DonationBox_QR_${safeBoxId}.png`;
+
+    const dlBtn = document.getElementById("qrDownload");
+    const downloadUrl = (dlBtn && dlBtn.dataset.downloadUrl) || currentQrData.downloadUrl || `/danpeti/qr/download/${encodeURIComponent(boxId)}/`;
+
+    // Direct attachment download with Box ID embedded on image
+    const tempLink = document.createElement("a");
+    tempLink.style.display = "none";
+    tempLink.href = downloadUrl;
+    tempLink.setAttribute("download", filename);
+    document.body.appendChild(tempLink);
+    tempLink.click();
+    setTimeout(function () {
+      document.body.removeChild(tempLink);
+    }, 400);
   }
 </script>
 <script>
@@ -6386,10 +6455,13 @@ table tbody tr.soft-deleted-row:hover td,
     // Restore desktop collapsed preference
     if (window.innerWidth >= 992 && sidebarWrapper) {
       const isCollapsed = localStorage.getItem('gcpSidebarCollapsed') === 'true';
+      const dContainer = document.querySelector('.dashboard-container');
       if (isCollapsed) {
         sidebarWrapper.classList.add('collapsed');
+        if (dContainer) dContainer.classList.add('sidebar-collapsed');
       } else {
         sidebarWrapper.classList.remove('collapsed');
+        if (dContainer) dContainer.classList.remove('sidebar-collapsed');
       }
     }
 
