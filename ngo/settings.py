@@ -13,8 +13,8 @@ ALLOWED_HOSTS = [
     'localhost',
     "admin.ahinsadham.org",
     "ahinsadham.org",
-    'ahinsadham-crm-856395380155.us-central1.run.app',
-    'ahinsadham-crm-testing-856395380155.us-central1.run.app',
+    'ahinsadham-crm-test-228092240890.us-central1.run.app',
+    'ahinsadham-crm-228092240890.us-central1.run.app',
     '.run.app',
     'testserver',
 ]
@@ -33,8 +33,8 @@ CSRF_TRUSTED_ORIGINS = [
     'https://ahinsadham.org',
     'http://localhost:8000',
     'http://127.0.0.1:8000',
-    'https://ahinsadham-crm-856395380155.us-central1.run.app',
-    'https://ahinsadham-crm-testing-856395380155.us-central1.run.app',
+    'https://ahinsadham-crm-228092240890.us-central1.run.app',
+    'https://ahinsadham-crm-test-228092240890.us-central1.run.app',
 ]
 
 INSTALLED_APPS = [
