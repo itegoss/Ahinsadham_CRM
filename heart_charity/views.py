@@ -5168,6 +5168,8 @@ def _get_or_create_razorpay_plan(client, key_id, amount_paise):
             'description': f'Monthly recurring donation of Rs {amount_rs} to Ahinsadham',
         },
     })
+    if not isinstance(plan, dict) or not isinstance(plan.get('id'), str) or not plan.get('id'):
+        raise ValueError("Invalid response received from Razorpay Plan API.")
     plan_id = plan['id']
     RazorpaySubscriptionPlan.objects.get_or_create(
         razorpay_key_id=key_id,
@@ -5180,10 +5182,12 @@ def _get_or_create_razorpay_plan(client, key_id, amount_paise):
 
 
 def _validate_donation_post(post_data, is_each=False):
-    """Validate and normalize the plain HTML donation form."""
+    """Validate and normalize the donation form (supports both e-ACH and one-time flows)."""
     import re
     field_names = (
-        'first_name', 'middle_name', 'last_name', 'pan_number', 'mobile_number', 'email',
+        'donor_name', 'first_name', 'middle_name', 'last_name',
+        'pan_number', 'aadhaar_number', 'mobile_number', 'email',
+        'name_on_receipt',
         'address_line_1', 'address_line_2', 'address', 'area',
         'city', 'state', 'country', 'postal_code', 'native_place', 'native_postal_code',
         'donation_amount', 'reference', 'want_80g', 'purpose_category', 'start_date', 'frequency',
@@ -5198,10 +5202,44 @@ def _validate_donation_post(post_data, is_each=False):
     want_80g = want_80g_val in ('true', 'True', '1', 'on', True)
     cleaned_data['want_80g'] = want_80g
 
-    # Core required personal fields
+    # Support single 'donor_name' (per donation.ahinsadham.org/donate) OR split first/middle/last
+    full_donor_name = cleaned_data.get('donor_name') or ''
+    if full_donor_name:
+        parts = [p for p in full_donor_name.split() if p]
+        if not cleaned_data.get('first_name'):
+            cleaned_data['first_name'] = parts[0] if parts else ''
+        if len(parts) == 2 and not cleaned_data.get('last_name'):
+            cleaned_data['last_name'] = parts[1]
+        elif len(parts) >= 3:
+            if not cleaned_data.get('middle_name'):
+                cleaned_data['middle_name'] = ' '.join(parts[1:-1])
+            if not cleaned_data.get('last_name'):
+                cleaned_data['last_name'] = parts[-1]
+    else:
+        combined_name = ' '.join(filter(None, [
+            cleaned_data.get('first_name'),
+            cleaned_data.get('middle_name'),
+            cleaned_data.get('last_name'),
+        ])).strip()
+        cleaned_data['donor_name'] = combined_name
+
+    # Alias billing_name from reference form if supplied
+    if not cleaned_data.get('name_on_receipt') and post_data.get('billing_name'):
+        cleaned_data['name_on_receipt'] = str(post_data.get('billing_name') or '').strip()
+
+    # Core required personal fields (keep original form requirements; PAN mandatory for e-ACH)
     for field in ('first_name', 'last_name', 'mobile_number'):
         if not cleaned_data[field]:
             errors[field] = ['This field is required.']
+
+    try:
+        ach_min_amt = Decimal(str(max(1, int(getattr(settings, 'ACH_MIN_AMOUNT', 1)))))
+    except Exception:
+        ach_min_amt = Decimal('1')
+    try:
+        ach_step_amt = Decimal(str(max(1, int(getattr(settings, 'ACH_AMOUNT_STEP', 1)))))
+    except Exception:
+        ach_step_amt = Decimal('1')
 
     amount = cleaned_data['donation_amount']
     amount_decimal = None
@@ -5220,9 +5258,13 @@ def _validate_donation_post(post_data, is_each=False):
                 errors['donation_amount'] = [
                     'Ensure that there are no more than 2 decimal places.'
                 ]
-            elif is_each and (amount_decimal < Decimal('1') or amount_decimal % Decimal('1') != 0):
+            elif is_each and (
+                amount_decimal < ach_min_amt
+                or amount_decimal % Decimal('1') != 0
+                or ((amount_decimal - ach_min_amt) % ach_step_amt != 0)
+            ):
                 errors['donation_amount'] = [
-                    'Monthly donation amount must be at least ₹1 and in multiples of ₹1.'
+                    f'Monthly donation amount must be at least ₹{int(ach_min_amt)} and in multiples of ₹{int(ach_step_amt)}.'
                 ]
             else:
                 cleaned_data['donation_amount'] = amount_decimal
@@ -5269,21 +5311,33 @@ def _validate_donation_post(post_data, is_each=False):
                 errors['start_date'] = ['Enter a valid start date (YYYY-MM-DD).']
 
     amount_num = float(amount_decimal) if amount_decimal is not None else 0
-    is_pan_required = (amount_num >= 5000) or want_80g
+    is_pan_required = is_each or (amount_num >= 5000) or want_80g
 
     pan = cleaned_data['pan_number']
     if is_pan_required and not pan:
-        errors['pan_number'] = ['PAN is mandatory when amount > ₹5,000 or 80G benefit is selected.']
+        errors['pan_number'] = [
+            'PAN Card is required for monthly e-Mandate registration.'
+            if is_each
+            else 'PAN is mandatory when amount > ₹5,000 or 80G benefit is selected.'
+        ]
     elif pan:
         pan = pan.upper()
         cleaned_data['pan_number'] = pan
-        import re
         if not re.match(r'^[A-Z]{5}[0-9]{4}[A-Z]$', pan):
             errors['pan_number'] = ['Enter a valid 10-character PAN (e.g. ABCDE1234F).']
 
-    # Address is mandatory only when amount > 5000
-    is_address_required = (amount_num >= 5000)
-    if is_address_required:
+    # Optional 12-digit Aadhaar validation for e-ACH (store only masked last-4 format cleanly)
+    raw_aadhaar = re.sub(r'[\s\-]', '', cleaned_data.get('aadhaar_number') or '')
+    if raw_aadhaar:
+        if not re.match(r'^\d{12}$', raw_aadhaar):
+            errors['aadhaar_number'] = ['Enter a valid 12-digit Aadhaar number.']
+        else:
+            cleaned_data['aadhaar_number'] = f"XXXX-XXXX-{raw_aadhaar[-4:]}"
+    else:
+        cleaned_data['aadhaar_number'] = ''
+
+    # Address is mandatory only when amount >= 5000 (Step 2)
+    if amount_num >= 5000:
         line1 = cleaned_data.get('address_line_1') or cleaned_data.get('address')
         if not line1:
             errors['address_line_1'] = ['This field is required.']
@@ -5326,7 +5380,6 @@ def _validate_donation_post(post_data, is_each=False):
         except ValidationError:
             errors['email'] = ['Enter a valid email address.']
 
-    # Standardized address aggregation for donor model
     line1 = cleaned_data.get('address_line_1')
     line2 = cleaned_data.get('address_line_2')
     addr_parts = [p for p in [line1, line2] if p]
@@ -5386,7 +5439,7 @@ def _find_or_create_donor_from_data(donation_data, logger):
                     email=email_norm or None,
                     contact_number=mobile_norm or None,
                     whatsapp_number=mobile_norm or None,
-                    address=donation_data.get('address') or None,
+                    address=(str(donation_data.get('address'))[:255] if donation_data.get('address') else None),
                     area=donation_data.get('area') or None,
                     city=donation_data.get('city') or None,
                     state=donation_data.get('state') or None,
@@ -5693,6 +5746,8 @@ def donation_view(request):
                                     'end_at': end_dt,
                                     'next_debit_at': start_dt,
                                     'reference': donation_data.get('reference') or None,
+                                    'name_on_receipt': donation_data.get('name_on_receipt') or None,
+                                    'aadhaar_number': donation_data.get('aadhaar_number') or None,
                                     'want_80g': bool(donation_data.get('want_80g')),
                                     'place_of_donation': place_of_donation,
                                     'authorization_status': 'pending',
@@ -5715,11 +5770,14 @@ def donation_view(request):
                     try:
                         plan_id = _get_or_create_razorpay_plan(client, key_id, amount_paise)
                         customer_id = _get_or_create_razorpay_customer(client, donor_obj)
-                        full_name = ' '.join(filter(None, [
-                            donation_data.get('first_name'),
-                            donation_data.get('middle_name'),
-                            donation_data.get('last_name'),
-                        ]))
+                        full_name = (
+                            donation_data.get('donor_name')
+                            or ' '.join(filter(None, [
+                                donation_data.get('first_name'),
+                                donation_data.get('middle_name'),
+                                donation_data.get('last_name'),
+                            ]))
+                        )
                         sub_payload = {
                             'plan_id': plan_id,
                             'total_count': duration_months,
@@ -5728,9 +5786,9 @@ def donation_view(request):
                             'customer_notify': 1,
                             'notes': {
                                 'donor_name': full_name[:255],
+                                'name_on_receipt': str(donation_data.get('name_on_receipt') or '')[:255],
                                 'mobile_number': str(donation_data.get('mobile_number') or '')[:255],
                                 'email': str(donation_data.get('email') or '')[:255],
-                                'pan_number': str(donation_data.get('pan_number') or '')[:255],
                                 'purpose_category': str(donation_data['purpose_category'])[:255],
                                 'donation_day': str(donation_day),
                                 'duration_months': str(duration_months),
@@ -5741,13 +5799,27 @@ def donation_view(request):
                         if customer_id:
                             sub_payload['customer_id'] = customer_id
                         subscription = client.subscription.create(sub_payload)
-                        if isinstance(subscription, dict) and subscription.get('customer_id'):
+                        if not isinstance(subscription, dict) or not isinstance(subscription.get('id'), str) or not subscription.get('id'):
+                            raise ValueError("Invalid response received from Razorpay Subscription API.")
+                        if subscription.get('customer_id'):
                             customer_id = subscription.get('customer_id')
                         if customer_id:
                             donation_data['razorpay_customer_id'] = customer_id
-                        if isinstance(subscription, dict) and subscription.get('short_url'):
+                        if subscription.get('short_url'):
                             donation_data['short_url'] = subscription.get('short_url')
                         request.session['donation_data'] = donation_data
+                    except razorpay.errors.BadRequestError as exc:
+                        logger.warning("Razorpay rejected e-Mandate subscription creation: %s", exc)
+                        return JsonResponse({
+                            'success': False,
+                            'error': f'Razorpay rejected the e-Mandate request: {exc}'
+                        }, status=400)
+                    except (razorpay.errors.GatewayError, razorpay.errors.ServerError) as exc:
+                        logger.error("Razorpay gateway/auth error during e-Mandate creation: %s", exc)
+                        return JsonResponse({
+                            'success': False,
+                            'error': f'Razorpay service error while creating e-Mandate: {exc}'
+                        }, status=502)
                     except Exception as exc:
                         logger.exception("Unable to create Razorpay e-Mandate subscription: %s", exc)
                         return JsonResponse({
@@ -5772,6 +5844,8 @@ def donation_view(request):
                                 'end_at': end_dt,
                                 'next_debit_at': start_dt,
                                 'reference': donation_data.get('reference') or None,
+                                'name_on_receipt': donation_data.get('name_on_receipt') or None,
+                                'aadhaar_number': donation_data.get('aadhaar_number') or None,
                                 'want_80g': bool(donation_data.get('want_80g')),
                                 'place_of_donation': place_of_donation,
                                 'authorization_status': 'pending',
@@ -5862,6 +5936,8 @@ def donation_view(request):
         'form_data': form_data,
         'initial_amount': initial_amount,
         'ach_categories': _get_ach_purpose_categories(),
+        'ach_min_amount': getattr(settings, 'ACH_MIN_AMOUNT', 1),
+        'ach_amount_step': getattr(settings, 'ACH_AMOUNT_STEP', 1),
         'default_start_date': default_start_dt.strftime('%Y-%m-%d'),
         'min_start_date': timezone.localdate().strftime('%Y-%m-%d'),
     }
@@ -5984,6 +6060,12 @@ def payment_verify(request):
                     fetched_pay = {}
             except Exception:
                 logger.error("Razorpay subscription signature verification failed! Traceback:\n%s", traceback.format_exc())
+                if sub_id:
+                    DonationMandate.objects.filter(subscription_id=sub_id).update(
+                        authorization_status='failed',
+                        status='failed',
+                        last_error_description='Razorpay subscription signature verification failed',
+                    )
                 request.session.pop('donation_data', None)
                 request.session.pop('razorpay_subscription', None)
                 return JsonResponse({'success': False, 'redirect_url': reverse('payment_failed')})
@@ -6063,10 +6145,12 @@ def payment_verify(request):
                     'end_at': end_at_dt,
                     'next_debit_at': start_at_dt,
                     'reference': donation_data.get('reference') or None,
+                    'name_on_receipt': donation_data.get('name_on_receipt') or None,
+                    'aadhaar_number': donation_data.get('aadhaar_number') or None,
                     'want_80g': bool(donation_data.get('want_80g')),
                     'place_of_donation': place_of_donation,
-                    'authorization_status': 'authenticated' if sub_status in ('authenticated', 'active', 'pending') else 'failed',
-                    'status': sub_status,
+                    'authorization_status': 'authenticated' if sub_status in ('authenticated', 'active') else ('pending' if sub_status in ('created', 'authorization_pending', 'pending') else 'failed'),
+                    'status': 'authorization_pending' if sub_status == 'created' else sub_status,
                     'paid_count': paid_count,
                     'remaining_count': remaining_count,
                     'short_url': resolved_short_url,
@@ -6410,6 +6494,29 @@ def razorpay_webhook(request):
                 return JsonResponse({'status': 'already_processed'})
 
             amount_paise = pay_entity.get('amount')
+            expected_paise = int((mandate.monthly_amount or Decimal('0')) * 100)
+            if amount_paise is not None and expected_paise > 0 and int(amount_paise) != expected_paise:
+                webhook_logger.warning(
+                    "Webhook %s rejected: amount mismatch for sub=%s pay_id=%s (expected_paise=%s, got=%s)",
+                    event,
+                    mandate.subscription_id,
+                    pay_id,
+                    expected_paise,
+                    amount_paise,
+                )
+                RazorpayWebhookEvent.objects.update_or_create(
+                    event_id=event_record_id,
+                    defaults={
+                        'event_type': event,
+                        'subscription_id': sub_id,
+                        'razorpay_payment_id': pay_id,
+                        'status': 'failed',
+                        'payload_summary': {'event': event, 'subscription_id': sub_id, 'payment_id': pay_id},
+                        'error_message': 'Amount mismatch',
+                    },
+                )
+                return JsonResponse({'error': 'Amount mismatch'}, status=400)
+
             amount_paid = (
                 Decimal(str(amount_paise)) / Decimal('100')
                 if amount_paise is not None
@@ -6417,9 +6524,10 @@ def razorpay_webhook(request):
             )
 
             donor = mandate.donor
-            display_name = ' '.join(
+            donor_full_name = ' '.join(
                 filter(None, [donor.first_name, donor.middle_name, donor.last_name])
-            ) or None
+            ).strip()
+            display_name = (mandate.name_on_receipt or '').strip() or donor_full_name or None
             creator = _get_online_creator(None, webhook_logger)
             donation_category_id, donation_sub_category_id, payment_method_id, payment_status_id = _resolve_donation_lookups(
                 scheme_name=mandate.scheme_name,
@@ -6468,8 +6576,9 @@ def razorpay_webhook(request):
                     update_fields.append('remaining_count')
 
             installment_no = max(1, mandate.paid_count or (mandate.installments.filter(status='captured').count() + 1))
+            scheduled_dt = mandate.next_debit_at or mandate.start_at
             if mandate.remaining_count > 0:
-                base_dt = mandate.next_debit_at or mandate.start_at or timezone.localtime(timezone.now())
+                base_dt = scheduled_dt or timezone.localtime(timezone.now())
                 mandate.next_debit_at = _add_months_to_dt(base_dt, 1)
                 update_fields.append('next_debit_at')
             else:
@@ -6484,6 +6593,7 @@ def razorpay_webhook(request):
                 razorpay_payment_id=pay_id,
                 defaults={
                     'mandate': mandate,
+                    'subscription_id': mandate.subscription_id,
                     'donor': donor,
                     'donation': donation,
                     'installment_number': installment_no,
@@ -6494,6 +6604,8 @@ def razorpay_webhook(request):
                     'payment_method': extracted_method if isinstance(extracted_method, str) else mandate.payment_method_type,
                     'failure_code': None,
                     'failure_reason': None,
+                    'receipt_number': donation.receipt_id,
+                    'scheduled_debit_at': scheduled_dt,
                     'paid_at': timezone.now(),
                     'webhook_event_id': event_record_id,
                 },
@@ -6519,6 +6631,7 @@ def razorpay_webhook(request):
                 razorpay_payment_id=pay_id,
                 defaults={
                     'mandate': mandate,
+                    'subscription_id': mandate.subscription_id,
                     'donor': mandate.donor,
                     'installment_number': next_installment_no,
                     'razorpay_invoice_id': pay_entity.get('invoice_id') if isinstance(pay_entity.get('invoice_id'), str) else None,
@@ -6528,6 +6641,7 @@ def razorpay_webhook(request):
                     'payment_method': extracted_method if isinstance(extracted_method, str) else mandate.payment_method_type,
                     'failure_code': err_code,
                     'failure_reason': err_desc,
+                    'scheduled_debit_at': mandate.next_debit_at or mandate.start_at,
                     'webhook_event_id': event_record_id,
                 },
             )

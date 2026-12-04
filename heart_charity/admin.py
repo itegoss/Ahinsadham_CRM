@@ -111,11 +111,14 @@ class DonationMandateInstallmentAdmin(admin.ModelAdmin):
     list_display = (
         'installment_number',
         'mandate',
+        'subscription_id',
         'donor',
         'razorpay_payment_id',
+        'receipt_number',
         'amount',
         'status',
         'payment_method',
+        'scheduled_debit_at',
         'paid_at',
         'created_at',
     )
@@ -123,6 +126,8 @@ class DonationMandateInstallmentAdmin(admin.ModelAdmin):
     search_fields = (
         'razorpay_payment_id',
         'razorpay_invoice_id',
+        'subscription_id',
+        'receipt_number',
         'mandate__subscription_id',
         'donor__first_name',
         'donor__last_name',

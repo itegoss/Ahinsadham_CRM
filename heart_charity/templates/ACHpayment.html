@@ -123,7 +123,7 @@
             </div>
 
             <button id="rzp-button" class="btn btn-brand w-100 btn-lg mt-2">
-                {% if is_subscription %}Continue to Verify E-Mandate{% else %}Pay with Razorpay{% endif %} <i class="fas fa-lock ms-2"></i>
+                {% if is_subscription %}Continue to Authorize Monthly Donation{% else %}Pay with Razorpay{% endif %} <i class="fas fa-lock ms-2"></i>
             </button>
         </div>
     </div>
@@ -141,7 +141,7 @@
     const subscription = {{ subscription|safe }};
     const keyId = "{{ key_id }}";
     const defaultBtnHtml = isSubscription
-        ? 'Continue to Verify E-Mandate <i class="fas fa-lock ms-2"></i>'
+        ? 'Continue to Authorize Monthly Donation <i class="fas fa-lock ms-2"></i>'
         : 'Pay with Razorpay <i class="fas fa-lock ms-2"></i>';
 
     document.getElementById('rzp-button').addEventListener('click', function(e) {

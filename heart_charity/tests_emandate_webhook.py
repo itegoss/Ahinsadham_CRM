@@ -114,10 +114,11 @@ class RazorpayEMandateIntegrationTests(TestCase):
                 {
                     "scheme_id": "20",
                     "scheme_name": "SETUP e-ACH",
-                    "first_name": "Rohan",
-                    "last_name": "Shah",
+                    "donor_name": "Rohan Shah",
                     "mobile_number": "9811112222",
                     "email": "rohan.shah@example.com",
+                    "address": "22 Marine Lines",
+                    "city": "Mumbai",
                     "pan_number": "ABCDE1234F",
                     "want_80g": "true",
                     "donation_amount": "500",
@@ -391,10 +392,14 @@ class ACHRecurringFullSystemTests(TestCase):
                 {
                     "scheme_id": "20",
                     "scheme_name": "SETUP e-ACH",
-                    "first_name": "Kiran",
-                    "last_name": "Patel",
+                    "donor_name": "Kiran Patel",
                     "mobile_number": "9812345678",
                     "email": "kiran@example.com",
+                    "address": "101 MG Road",
+                    "city": "Pune",
+                    "pan_number": "ABCDE1234F",
+                    "aadhaar_number": "123456789012",
+                    "name_on_receipt": "Kiran Family Trust",
                     "donation_amount": "1",
                     "duration": "12",
                     "donation_day": "15",
@@ -408,10 +413,12 @@ class ACHRecurringFullSystemTests(TestCase):
 
         payment_page = self.client.get(reverse("payment"))
         self.assertEqual(payment_page.status_code, 200)
-        self.assertIn("Continue to Verify E-Mandate", payment_page.content.decode("utf-8"))
+        self.assertIn("Continue to Authorize Monthly Donation", payment_page.content.decode("utf-8"))
 
         created_mandate = DonationMandate.objects.get(subscription_id="sub_min_1")
         self.assertEqual(created_mandate.monthly_amount, Decimal("1.00"))
+        self.assertEqual(created_mandate.name_on_receipt, "Kiran Family Trust")
+        self.assertEqual(created_mandate.aadhaar_number, "XXXX-XXXX-9012")
         self.assertEqual(created_mandate.purpose_category, "Gaushala Seva")
         self.assertEqual(created_mandate.razorpay_customer_id, "cust_new_1")
         self.assertEqual(created_mandate.short_url, "https://rzp.io/i/mockauth")
@@ -619,6 +626,8 @@ class ACHRecurringFullSystemTests(TestCase):
                     "last_name": self.donor.last_name,
                     "mobile_number": self.donor.contact_number,
                     "email": self.donor.email,
+                    "address": "45 Ahinsa Nagar",
+                    "city": "Ahmedabad",
                     "pan_number": self.donor.pan_number,
                     "donation_amount": "250",
                     "duration": "24",
@@ -643,3 +652,177 @@ class ACHRecurringFullSystemTests(TestCase):
         self.assertEqual(blocked_pause.status_code, 302)
         bank_mandate.refresh_from_db()
         self.assertEqual(bank_mandate.status, "active")
+
+    def test_section17_form_validation_configurable_rules_and_receipt_name(self):
+        base = {
+            "scheme_id": "20",
+            "scheme_name": "SETUP e-ACH",
+            "first_name": "Devendra",
+            "last_name": "Kumar",
+            "email": "devendra@example.com",
+            "pan_number": "ABCDE1234F",
+            "mobile_number": "9876543210",
+            "donation_amount": "500",
+            "duration": "12",
+            "donation_day": "5",
+        }
+        # Mandatory fields checks: missing first_name/last_name, invalid email, invalid mobile, missing PAN (always mandatory for e-ACH), missing address when >= 5000, invalid aadhaar, invalid day
+        invalid_cases = [
+            ({**base, "first_name": ""}, "first_name"),
+            ({**base, "last_name": ""}, "last_name"),
+            ({**base, "email": "not-an-email"}, "email"),
+            ({**base, "mobile_number": "123"}, "mobile_number"),
+            ({**base, "pan_number": ""}, "pan_number"),
+            ({**base, "donation_amount": "5000"}, "address_line_1"),
+            ({**base, "aadhaar_number": "12345"}, "aadhaar_number"),
+            ({**base, "donation_day": "20"}, "donation_day"),
+            ({**base, "donation_amount": "abc"}, "donation_amount"),
+        ]
+        for bad_payload, err_key in invalid_cases:
+            resp = self.client.post(reverse("donation_form"), bad_payload, HTTP_X_REQUESTED_WITH="XMLHttpRequest")
+            self.assertEqual(resp.status_code, 400, f"Expected 400 for {err_key}")
+            self.assertIn(err_key, resp.json()["errors"])
+
+        # Production-mode config (ACH_MIN_AMOUNT=500, ACH_AMOUNT_STEP=500) rejects Rs 1 or Rs 750 cleanly without code change
+        with override_settings(ACH_MIN_AMOUNT=500, ACH_AMOUNT_STEP=500):
+            prod_reject = self.client.post(
+                reverse("donation_form"),
+                {**base, "donation_amount": "750"},
+                HTTP_X_REQUESTED_WITH="XMLHttpRequest",
+            )
+            self.assertEqual(prod_reject.status_code, 400)
+            self.assertIn("donation_amount", prod_reject.json()["errors"])
+
+        # Name on Receipt priority vs fallback to Donor Name
+        self.mandate.name_on_receipt = "Meera Charitable Trust"
+        self.mandate.save()
+        with patch("heart_charity.views._send_donation_receipt_notifications"):
+            ok_resp = self._post_webhook({
+                "event": "subscription.charged",
+                "payload": {
+                    "subscription": {"entity": {"id": "sub_full_001", "status": "active", "paid_count": 1, "remaining_count": 11}},
+                    "payment": {"entity": {"id": "pay_receipt_name_01", "amount": 10000, "subscription_id": "sub_full_001"}},
+                },
+            })
+        self.assertEqual(ok_resp.status_code, 200)
+        d = Donation.objects.get(transaction_id="pay_receipt_name_01")
+        self.assertEqual(d.display_name, "Meera Charitable Trust")
+        inst = self.Installment.objects.get(razorpay_payment_id="pay_receipt_name_01")
+        self.assertEqual(inst.subscription_id, "sub_full_001")
+        self.assertEqual(inst.receipt_number, d.receipt_id)
+
+        # Payment status filter in CRM dashboard
+        self.client.force_login(self.admin_user)
+        filt_resp = self.client.get(reverse("ach_mandate_list"), {"payment_status": "captured"})
+        self.assertEqual(filt_resp.status_code, 200)
+        self.assertIn("sub_full_001", filt_resp.content.decode("utf-8"))
+
+    def test_section17_razorpay_error_cases_and_amount_mismatch_webhook(self):
+        import razorpay
+        import requests
+
+        payload = {
+            "scheme_id": "20",
+            "scheme_name": "SETUP e-ACH",
+            "donor_name": "Ritu Sharma",
+            "email": "ritu@example.com",
+            "address": "8 Link Road",
+            "city": "Jaipur",
+            "pan_number": "ABCDE1234F",
+            "mobile_number": "9811122233",
+            "donation_amount": "1",
+            "duration": "12",
+            "donation_day": "5",
+        }
+
+        # 1. Razorpay BadRequestError (e.g., if Rs 1 rejected by merchant config)
+        bad_client = MagicMock()
+        bad_client.plan.create.side_effect = razorpay.errors.BadRequestError("Amount below minimum limit")
+        with patch("heart_charity.views.razorpay.Client", return_value=bad_client):
+            r_bad = self.client.post(reverse("donation_form"), payload, HTTP_X_REQUESTED_WITH="XMLHttpRequest")
+        self.assertEqual(r_bad.status_code, 400)
+        self.assertIn("Amount below minimum limit", r_bad.json()["error"])
+
+        # 2. Razorpay GatewayError / Auth failure
+        gw_client = MagicMock()
+        gw_client.plan.create.return_value = {"id": "plan_ok_1"}
+        gw_client.customer.create.return_value = {"id": "cust_ok_1"}
+        gw_client.subscription.create.side_effect = razorpay.errors.GatewayError("Authentication failed")
+        with patch("heart_charity.views.razorpay.Client", return_value=gw_client):
+            r_gw = self.client.post(reverse("donation_form"), payload, HTTP_X_REQUESTED_WITH="XMLHttpRequest")
+        self.assertEqual(r_gw.status_code, 502)
+        self.assertNotIn(TEST_KEY_SECRET, r_gw.content.decode("utf-8"))
+
+        # 3. Invalid API response (missing subscription ID)
+        malformed_client = MagicMock()
+        malformed_client.plan.create.return_value = {"id": "plan_ok_1"}
+        malformed_client.customer.create.return_value = {"id": "cust_ok_1"}
+        malformed_client.subscription.create.return_value = {"status": "created"}
+        with patch("heart_charity.views.razorpay.Client", return_value=malformed_client):
+            r_mal = self.client.post(reverse("donation_form"), payload, HTTP_X_REQUESTED_WITH="XMLHttpRequest")
+        self.assertEqual(r_mal.status_code, 500)
+
+        # 4. API timeout
+        to_client = MagicMock()
+        to_client.plan.create.return_value = {"id": "plan_ok_1"}
+        to_client.customer.create.return_value = {"id": "cust_ok_1"}
+        to_client.subscription.create.side_effect = requests.exceptions.Timeout("Read timed out")
+        with patch("heart_charity.views.razorpay.Client", return_value=to_client):
+            r_to = self.client.post(reverse("donation_form"), payload, HTTP_X_REQUESTED_WITH="XMLHttpRequest")
+        self.assertEqual(r_to.status_code, 500)
+
+        # 5. Pending authorization status ('created' -> 'authorization_pending') and Failed authorization
+        ok_client = MagicMock()
+        ok_client.plan.create.return_value = {"id": "plan_ok_1"}
+        ok_client.customer.create.return_value = {"id": "cust_ok_1"}
+        ok_client.subscription.create.return_value = {"id": "sub_pending_auth", "plan_id": "plan_ok_1", "status": "created"}
+        ok_client.subscription.fetch.return_value = {"id": "sub_pending_auth", "status": "created", "paid_count": 0, "remaining_count": 12}
+        with patch("heart_charity.views.razorpay.Client", return_value=ok_client):
+            self.client.post(reverse("donation_form"), payload, HTTP_X_REQUESTED_WITH="XMLHttpRequest")
+            v_pend = self.client.post(
+                reverse("payment_verify"),
+                {"razorpay_payment_id": "pay_p_1", "razorpay_subscription_id": "sub_pending_auth", "razorpay_signature": "sig"},
+                HTTP_X_REQUESTED_WITH="XMLHttpRequest",
+            )
+            self.assertEqual(v_pend.status_code, 200)
+        pending_m = DonationMandate.objects.get(subscription_id="sub_pending_auth")
+        self.assertEqual(pending_m.status, "authorization_pending")
+        self.assertEqual(pending_m.authorization_status, "pending")
+
+        # Failed signature verification marks mandate failed
+        fail_client = MagicMock()
+        fail_client.plan.create.return_value = {"id": "plan_ok_1"}
+        fail_client.customer.create.return_value = {"id": "cust_ok_1"}
+        fail_client.subscription.create.return_value = {"id": "sub_sig_fail", "plan_id": "plan_ok_1", "status": "created"}
+        fail_client.utility.verify_subscription_payment_signature.side_effect = razorpay.errors.SignatureVerificationError("Bad sig")
+        with patch("heart_charity.views.razorpay.Client", return_value=fail_client):
+            self.client.post(reverse("donation_form"), payload, HTTP_X_REQUESTED_WITH="XMLHttpRequest")
+            v_fail = self.client.post(
+                reverse("payment_verify"),
+                {"razorpay_payment_id": "pay_f_1", "razorpay_subscription_id": "sub_sig_fail", "razorpay_signature": "bad"},
+                HTTP_X_REQUESTED_WITH="XMLHttpRequest",
+            )
+            self.assertFalse(v_fail.json()["success"])
+        failed_m = DonationMandate.objects.get(subscription_id="sub_sig_fail")
+        self.assertEqual(failed_m.status, "failed")
+        self.assertEqual(failed_m.authorization_status, "failed")
+
+        # 6. Webhook amount mismatch rejected with 400 (sub_full_001 expects 10000 paise, gets 50000)
+        mismatch_resp = self._post_webhook({
+            "event": "subscription.charged",
+            "payload": {
+                "subscription": {"entity": {"id": "sub_full_001"}},
+                "payment": {"entity": {"id": "pay_mismatch_01", "amount": 50000, "subscription_id": "sub_full_001"}},
+            },
+        })
+        self.assertEqual(mismatch_resp.status_code, 400)
+        self.assertEqual(mismatch_resp.json()["error"], "Amount mismatch")
+        self.assertFalse(Donation.objects.filter(transaction_id="pay_mismatch_01").exists())
+
+        # 7. Incorrect / unknown subscription ID webhook safely returns unknown_subscription
+        unk_resp = self._post_webhook({
+            "event": "subscription.activated",
+            "payload": {"subscription": {"entity": {"id": "sub_does_not_exist"}}},
+        })
+        self.assertEqual(unk_resp.status_code, 200)
+        self.assertEqual(unk_resp.json()["status"], "unknown_subscription")

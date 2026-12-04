@@ -24,7 +24,10 @@ def send_donation_success_email(donation, recipient_email=None):
     subject = "Thank you for your generous donation to Ahinsadham"
     
     # Context variables for rendering the template
-    if donor:
+    explicit_display = (getattr(donation, 'display_name', None) or '').strip()
+    if explicit_display:
+        donor_name = explicit_display
+    elif donor:
         donor_name = ' '.join(filter(None, [donor.first_name, donor.middle_name, donor.last_name])).strip() or "Valued Donor"
     else:
         donor_name = "Valued Donor"

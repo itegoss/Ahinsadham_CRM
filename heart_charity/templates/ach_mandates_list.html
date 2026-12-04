@@ -100,7 +100,7 @@
           <input type="text" name="q" value="{{ q }}" class="form-control form-control-sm" placeholder="Donor, mobile, email, sub/mandate ID">
         </div>
         <div class="col-md-2">
-          <label class="form-label small fw-semibold mb-1">Status</label>
+          <label class="form-label small fw-semibold mb-1">Subscription Status</label>
           <select name="status" class="form-select form-select-sm">
             <option value="">All Statuses</option>
             {% for val, label in status_choices %}
@@ -108,21 +108,21 @@
             {% endfor %}
           </select>
         </div>
+        <div class="col-md-2">
+          <label class="form-label small fw-semibold mb-1">Payment Status</label>
+          <select name="payment_status" class="form-select form-select-sm">
+            <option value="">All Payments</option>
+            <option value="captured" {% if payment_status_filter == 'captured' %}selected{% endif %}>Has Captured Payments</option>
+            <option value="failed" {% if payment_status_filter == 'failed' %}selected{% endif %}>Has Failed Payments</option>
+            <option value="none" {% if payment_status_filter == 'none' %}selected{% endif %}>No Debits Yet</option>
+          </select>
+        </div>
         <div class="col-md-1">
-          <label class="form-label small fw-semibold mb-1">Debit Day</label>
+          <label class="form-label small fw-semibold mb-1">Day</label>
           <select name="day" class="form-select form-select-sm">
             <option value="">All</option>
             <option value="5" {% if day_filter == '5' %}selected{% endif %}>5th</option>
             <option value="15" {% if day_filter == '15' %}selected{% endif %}>15th</option>
-          </select>
-        </div>
-        <div class="col-md-2">
-          <label class="form-label small fw-semibold mb-1">Category</label>
-          <select name="category" class="form-select form-select-sm">
-            <option value="">All Categories</option>
-            {% for cat in categories %}
-              <option value="{{ cat }}" {% if category_filter == cat %}selected{% endif %}>{{ cat }}</option>
-            {% endfor %}
           </select>
         </div>
         <div class="col-md-2">
@@ -155,10 +155,9 @@
               <th>Subscription / Mandate ID</th>
               <th>Monthly Amount</th>
               <th>Cycle</th>
-              <th>Category</th>
-              <th>Start / Next Debit</th>
-              <th>Installments</th>
-              <th>Status</th>
+              <th>Start / End / Next Debit</th>
+              <th>Installments (Tot / Paid / Fail / Rem)</th>
+              <th>Auth / Sub Status</th>
               <th class="text-end">Action</th>
             </tr>
           </thead>
@@ -182,16 +181,16 @@
                 <div>Every {{ m.donation_day }}th</div>
                 <div class="small text-muted">{{ m.duration_months }} months</div>
               </td>
-              <td>{{ m.purpose_category|default:m.scheme_name }}</td>
               <td>
                 <div class="small">Start: {{ m.start_at|date:"d M Y"|default:"-" }}</div>
-                <div class="small text-muted">Next: {{ m.next_debit_at|date:"d M Y"|default:"-" }}</div>
+                <div class="small text-muted">End: {{ m.end_at|date:"d M Y"|default:"-" }}</div>
+                <div class="small text-success fw-semibold">Next: {{ m.next_debit_at|date:"d M Y"|default:"-" }}</div>
               </td>
               <td>
-                <div class="small">Paid: <strong>{{ m.paid_count }}</strong> / Rem: {{ m.remaining_count }}</div>
-                {% if m.failed_count %}<div class="small text-danger">Failed: {{ m.failed_count }}</div>{% endif %}
+                <div class="small">{{ m.duration_months }} / <strong class="text-success">{{ m.paid_count }}</strong> / <strong class="text-danger">{{ m.failed_count }}</strong> / {{ m.remaining_count }}</div>
               </td>
               <td>
+                <div class="small text-muted text-capitalize mb-1">Auth: {{ m.authorization_status }}</div>
                 <span class="status-badge status-{{ m.status }}">{{ m.status }}</span>
               </td>
               <td class="text-end">

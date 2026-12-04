@@ -821,6 +821,8 @@ class SetupEachMandateTestCase(TestCase):
         self.assertEqual(resp_each.status_code, 200)
         html_each = resp_each.content.decode("utf-8")
         self.assertIn("Monthly Donation Amount (Min Rs 1, multiples of 1)", html_each)
+        self.assertIn("PAN Card Number", html_each)
+        self.assertIn("panStatusBadge\" class=\"pan-badge-mandatory\">Mandatory", html_each)
         self.assertIn("1 Year (12M)", html_each)
         self.assertIn("2 Years (24M)", html_each)
         self.assertIn("5th of Month", html_each)
@@ -896,10 +898,11 @@ class SetupEachMandateTestCase(TestCase):
         payload = {
             "scheme_id": "20",
             "scheme_name": "SETUP e-ACH",
-            "first_name": "Neha",
-            "last_name": "Mehta",
+            "donor_name": "Neha Mehta",
             "mobile_number": "9876543211",
             "email": "neha@example.com",
+            "address": "14 Residency Road",
+            "city": "Mumbai",
             "pan_number": "ABCDE1234F",
             "want_80g": "true",
             "donation_amount": "1000",

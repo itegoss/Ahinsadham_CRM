@@ -95,16 +95,16 @@ if 'test' in sys.argv or os.environ.get('DATABASE_ENGINE') == 'sqlite3':
         }
     }
 else:
-    DATABASES = {
-        'default': {
-            'ENGINE': 'django.db.backends.postgresql',
-            'NAME': os.environ.get('DATABASE_NAME'),
-            'USER': os.environ.get('DATABASE_USER'),
-            'PASSWORD': os.environ.get('DATABASE_PASSWORD'),
-            'HOST': os.environ.get('DATABASE_HOST'),
-            'PORT': os.environ.get('DATABASE_PORT'),
-        }
+   DATABASES = {
+    'default': {
+        'ENGINE': 'django.db.backends.postgresql',
+        'NAME': 'Ahinsadhamm',
+        'USER': 'postgres',
+        'PASSWORD': 'admin',
+        'HOST': '127.0.0.1',
+        'PORT': '5432',
     }
+}
 
 AUTH_PASSWORD_VALIDATORS = [
     {"NAME": "django.contrib.auth.password_validation.UserAttributeSimilarityValidator"},
@@ -224,6 +224,16 @@ WHATSAPP_TEMPLATE_LANGUAGE = os.environ.get("WHATSAPP_TEMPLATE_LANGUAGE", "en")
 
 # Razorpay Webhook Secret (loaded strictly from environment; never hardcoded)
 RAZORPAY_WEBHOOK_SECRET = os.environ.get("RAZORPAY_WEBHOOK_SECRET", "").strip()
+
+# Configurable ACH Monthly Donation Validation (testing defaults: min=1, step=1; production e.g. 500/500)
+try:
+    ACH_MIN_AMOUNT = max(1, int(os.environ.get("ACH_MIN_AMOUNT", "1").strip() or "1"))
+except (TypeError, ValueError):
+    ACH_MIN_AMOUNT = 1
+try:
+    ACH_AMOUNT_STEP = max(1, int(os.environ.get("ACH_AMOUNT_STEP", "1").strip() or "1"))
+except (TypeError, ValueError):
+    ACH_AMOUNT_STEP = 1
 
 LOGGING = {
     "version": 1,

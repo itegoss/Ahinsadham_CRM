@@ -78,6 +78,7 @@ def ach_mandate_list(request):
 
     q = (request.GET.get("q") or "").strip()
     status_filter = (request.GET.get("status") or "").strip()
+    payment_status_filter = (request.GET.get("payment_status") or "").strip()
     day_filter = (request.GET.get("day") or "").strip()
     category_filter = (request.GET.get("category") or "").strip()
     date_from = (request.GET.get("date_from") or "").strip()
@@ -95,6 +96,12 @@ def ach_mandate_list(request):
         )
     if status_filter:
         mandates_qs = mandates_qs.filter(status=status_filter)
+    if payment_status_filter == "captured":
+        mandates_qs = mandates_qs.filter(installments__status="captured").distinct()
+    elif payment_status_filter == "failed":
+        mandates_qs = mandates_qs.filter(Q(failed_count__gt=0) | Q(installments__status="failed")).distinct()
+    elif payment_status_filter == "none":
+        mandates_qs = mandates_qs.filter(paid_count=0, failed_count=0)
     if day_filter in ("5", "15"):
         mandates_qs = mandates_qs.filter(donation_day=int(day_filter))
     if category_filter:
@@ -203,6 +210,7 @@ def ach_mandate_list(request):
             "stats": stats,
             "q": q,
             "status_filter": status_filter,
+            "payment_status_filter": payment_status_filter,
             "day_filter": day_filter,
             "category_filter": category_filter,
             "date_from": date_from,
@@ -403,6 +411,8 @@ def ach_mandate_create(request):
                 end_at=end_dt,
                 next_debit_at=start_dt,
                 reference=donation_data.get("reference") or None,
+                name_on_receipt=donation_data.get("name_on_receipt") or None,
+                aadhaar_number=donation_data.get("aadhaar_number") or None,
                 want_80g=bool(donation_data.get("want_80g")),
                 place_of_donation="CRM Internal",
                 authorization_status="pending",
@@ -429,6 +439,8 @@ def ach_mandate_create(request):
             "categories": categories,
             "errors": errors,
             "form_data": form_data,
+            "ach_min_amount": getattr(__import__("django.conf").conf.settings, "ACH_MIN_AMOUNT", 1),
+            "ach_amount_step": getattr(__import__("django.conf").conf.settings, "ACH_AMOUNT_STEP", 1),
             "default_start_date": default_start_dt.strftime("%Y-%m-%d"),
             "min_start_date": timezone.localdate().strftime("%Y-%m-%d"),
         },

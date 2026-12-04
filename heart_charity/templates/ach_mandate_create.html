@@ -89,17 +89,17 @@
             <input type="text" name="mobile_number" id="id_mobile_number" class="form-control" value="{{ form_data.mobile_number|default:'' }}" required>
           </div>
           <div class="col-md-4">
-            <label class="form-label fw-semibold">Email</label>
-            <input type="email" name="email" id="id_email" class="form-control" value="{{ form_data.email|default:'' }}">
+            <label class="form-label fw-semibold">Email *</label>
+            <input type="email" name="email" id="id_email" class="form-control" value="{{ form_data.email|default:'' }}" required>
           </div>
           <div class="col-md-4">
-            <label class="form-label fw-semibold">PAN Number</label>
-            <input type="text" name="pan_number" id="id_pan_number" class="form-control text-uppercase" maxlength="10" value="{{ form_data.pan_number|default:'' }}">
+            <label class="form-label fw-semibold">PAN Number *</label>
+            <input type="text" name="pan_number" id="id_pan_number" class="form-control text-uppercase" maxlength="10" value="{{ form_data.pan_number|default:'' }}" required>
           </div>
 
           <div class="col-md-4">
-            <label class="form-label fw-semibold">Monthly Amount (₹, Min ₹1) *</label>
-            <input type="number" name="donation_amount" class="form-control" min="1" step="1" value="{{ form_data.donation_amount|default:'500' }}" required>
+            <label class="form-label fw-semibold">Monthly Amount (₹, Min ₹{{ ach_min_amount|default:1 }}) *</label>
+            <input type="number" name="donation_amount" class="form-control" min="{{ ach_min_amount|default:1 }}" step="{{ ach_amount_step|default:1 }}" value="{{ form_data.donation_amount|default:'500' }}" required>
           </div>
           <div class="col-md-4">
             <label class="form-label fw-semibold">Duration *</label>
@@ -136,23 +136,20 @@
           </div>
 
           <div class="col-md-6">
-            <label class="form-label fw-semibold">Address (Required if ₹5,000+)</label>
-            <input type="text" name="address_line_1" class="form-control" placeholder="Street / House No" value="{{ form_data.address_line_1|default:'' }}">
+            <label class="form-label fw-semibold">Address *</label>
+            <input type="text" name="address" class="form-control" placeholder="Full Address" value="{{ form_data.address|default:form_data.address_line_1|default:'' }}" required>
           </div>
           <div class="col-md-3">
-            <label class="form-label fw-semibold">Area / City</label>
-            <div class="input-group">
-              <input type="text" name="area" class="form-control" placeholder="Area" value="{{ form_data.area|default:'' }}">
-              <input type="text" name="city" class="form-control" placeholder="City" value="{{ form_data.city|default:'' }}">
-            </div>
+            <label class="form-label fw-semibold">Village / City *</label>
+            <input type="text" name="city" class="form-control" placeholder="Village / City" value="{{ form_data.city|default:'' }}" required>
           </div>
           <div class="col-md-3">
-            <label class="form-label fw-semibold">State / Pin</label>
-            <div class="input-group">
-              <input type="text" name="state" class="form-control" placeholder="State" value="{{ form_data.state|default:'' }}">
-              <input type="text" name="postal_code" class="form-control" placeholder="PIN" maxlength="6" value="{{ form_data.postal_code|default:'' }}">
-            </div>
-            <input type="hidden" name="country" value="{{ form_data.country|default:'India' }}">
+            <label class="form-label fw-semibold">Aadhaar No (Optional)</label>
+            <input type="text" name="aadhaar_number" class="form-control" placeholder="12-digit Aadhaar" maxlength="12" value="{{ form_data.aadhaar_number|default:'' }}">
+          </div>
+          <div class="col-md-6">
+            <label class="form-label fw-semibold">Name on Receipt (Optional)</label>
+            <input type="text" name="name_on_receipt" class="form-control" placeholder="Defaults to Donor Name if blank" value="{{ form_data.name_on_receipt|default:'' }}">
           </div>
 
           <div class="col-12">

@@ -748,9 +748,11 @@ class RazorpaySubscriptionPlan(models.Model):
 class DonationMandate(models.Model):
     STATUS_CHOICES = [
         ('created', 'Created'),
+        ('authorization_pending', 'Authorization Pending'),
         ('authenticated', 'Authenticated'),
         ('active', 'Active'),
         ('pending', 'Pending'),
+        ('failed', 'Failed'),
         ('halted', 'Halted'),
         ('paused', 'Paused'),
         ('cancelled', 'Cancelled'),
@@ -781,6 +783,8 @@ class DonationMandate(models.Model):
     end_at = models.DateTimeField(null=True, blank=True)
     next_debit_at = models.DateTimeField(null=True, blank=True)
     reference = models.TextField(blank=True, null=True)
+    name_on_receipt = models.CharField(max_length=255, blank=True, null=True)
+    aadhaar_number = models.CharField(max_length=20, blank=True, null=True)
     want_80g = models.BooleanField(default=False)
     place_of_donation = models.CharField(max_length=200, blank=True, null=True)
     authorization_status = models.CharField(max_length=30, choices=AUTH_STATUS_CHOICES, default='pending', db_index=True)
@@ -825,6 +829,7 @@ class DonationMandateInstallment(models.Model):
         'Donation', on_delete=models.SET_NULL, null=True, blank=True, related_name='mandate_installment'
     )
     installment_number = models.PositiveIntegerField(default=1)
+    subscription_id = models.CharField(max_length=120, blank=True, null=True, db_index=True)
     razorpay_payment_id = models.CharField(max_length=120, unique=True, db_index=True)
     razorpay_invoice_id = models.CharField(max_length=120, blank=True, null=True)
     amount = models.DecimalField(max_digits=12, decimal_places=2)
@@ -833,6 +838,8 @@ class DonationMandateInstallment(models.Model):
     payment_method = models.CharField(max_length=40, blank=True, null=True)
     failure_code = models.CharField(max_length=100, blank=True, null=True)
     failure_reason = models.TextField(blank=True, null=True)
+    receipt_number = models.CharField(max_length=50, blank=True, null=True, db_index=True)
+    scheduled_debit_at = models.DateTimeField(null=True, blank=True)
     paid_at = models.DateTimeField(null=True, blank=True)
     webhook_event_id = models.CharField(max_length=150, blank=True, null=True)
     created_at = models.DateTimeField(auto_now_add=True, db_index=True)
