@@ -95,16 +95,16 @@ if 'test' in sys.argv or os.environ.get('DATABASE_ENGINE') == 'sqlite3':
         }
     }
 else:
-    DATABASES = {
-        'default': {
-            'ENGINE': 'django.db.backends.postgresql',
-            'NAME': os.environ.get('DATABASE_NAME'),
-            'USER': os.environ.get('DATABASE_USER'),
-            'PASSWORD': os.environ.get('DATABASE_PASSWORD'),
-            'HOST': os.environ.get('DATABASE_HOST'),
-            'PORT': os.environ.get('DATABASE_PORT'),
-        }
+   DATABASES = {
+    'default': {
+        'ENGINE': 'django.db.backends.postgresql',
+        'NAME': 'Ahinsadhamm',
+        'USER': 'postgres',
+        'PASSWORD': 'admin',
+        'HOST': '127.0.0.1',
+        'PORT': '5432',
     }
+}
 
 AUTH_PASSWORD_VALIDATORS = [
     {"NAME": "django.contrib.auth.password_validation.UserAttributeSimilarityValidator"},
@@ -192,8 +192,8 @@ STORAGES = {
     "default": {
         "BACKEND": "storages.backends.gcloud.GoogleCloudStorage",
         "OPTIONS": {
-            "bucket_name": os.environ.get("GS_BUCKET_NAME", "ahinsadham-media"),
-            "project_id": os.environ.get("GS_PROJECT_ID", "sickbed-505105"),
+            "bucket_name": os.environ.get("GS_BUCKET_NAME", "ahinsadhamm-bucket"),
+            "project_id": os.environ.get("GS_PROJECT_ID", "admin-portal-516609"),
             "querystring_auth": os.environ.get("GS_QUERYSTRING_AUTH", "False") == 'True',
             "file_overwrite": os.environ.get("GS_FILE_OVERWRITE", "False") == 'True',
         },
