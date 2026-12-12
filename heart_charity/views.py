@@ -5596,24 +5596,16 @@ def _get_online_creator(request, logger):
 def _send_donation_receipt_notifications(donation, email_norm, display_name, amount, transaction_id, logger):
     import traceback
 
-    if email_norm:
+    email_clean = (email_norm or '').strip()
+    if email_clean:
         try:
-            from io import BytesIO
             from django.core.mail import EmailMultiAlternatives
             from django.template.loader import render_to_string
-            from xhtml2pdf import pisa
             from django.conf import settings as django_settings
+            from .receipt_service import generate_receipt_pdf_bytes, resolve_receipt_image_paths
 
-            logger.info("Starting email receipt sending process. Recipient: %s", email_norm)
-
-            logo_url = django_settings.STATIC_URL + "images/alogo.png"
-            signature_url = django_settings.STATIC_URL + "images/signature.png"
-            facebook_icon = django_settings.STATIC_URL + "images/facebook.png"
-            instagram_icon = django_settings.STATIC_URL + "images/instagram.png"
-            youtube_icon = django_settings.STATIC_URL + "images/youtube.png"
-            globe_icon = django_settings.STATIC_URL + "images/globe.png"
-
-            logger.info("Rendering HTML template 'donation_receipt.html'...")
+            logger.info("Starting email receipt sending process. Recipient: %s", email_clean)
+            images = resolve_receipt_image_paths()
             html_content = render_to_string(
                 "donation_receipt.html",
                 {
@@ -5621,48 +5613,37 @@ def _send_donation_receipt_notifications(donation, email_norm, display_name, amo
                     "donor_name": display_name,
                     "amount": amount,
                     "transaction_id": transaction_id,
-                    "logo_url": logo_url,
-                    "signature_url": signature_url,
-                    "facebook_icon": facebook_icon,
-                    "instagram_icon": instagram_icon,
-                    "youtube_icon": youtube_icon,
-                    "globe_icon": globe_icon,
+                    "logo_url": images.get("logo_url"),
+                    "signature_url": images.get("signature_url"),
+                    "facebook_icon": images.get("facebook_icon"),
+                    "instagram_icon": images.get("instagram_icon"),
+                    "youtube_icon": images.get("youtube_icon"),
+                    "globe_icon": images.get("globe_icon"),
                     "preview": False,
                 },
             )
-            logger.info("HTML template rendered successfully. size: %d chars", len(html_content))
 
             email = EmailMultiAlternatives(
                 subject="Payment Successful - Ahinsadham",
-                body="Thank you for your donation. Your donation receipt is attached with this email.",
+                body="Thank you for your generous donation to Ahinsadham. Your official receipt is attached with this email.",
                 from_email=django_settings.EMAIL_HOST_USER,
-                to=[email_norm],
+                to=[email_clean],
             )
+            email.attach_alternative(html_content, "text/html")
 
-            pdf_buffer = BytesIO()
-            logger.info("Generating PDF via xhtml2pdf CreatePDF...")
-            result = pisa.CreatePDF(
-                html_content,
-                dest=pdf_buffer,
-                link_callback=link_callback,
-            )
-            logger.info("PDF Generation call complete. result.err: %s", result.err)
-
-            if result.err:
-                logger.error("PDF Generation error: %s", result.err)
-            else:
-                pdf_buffer.seek(0)
-                pdf_data = pdf_buffer.read()
-                logger.info("PDF buffer size generated: %d bytes", len(pdf_data))
-
+            try:
+                pdf_data = generate_receipt_pdf_bytes(donation)
                 attachment_name = f"Donation_Receipt_{donation.receipt_id or donation.id}.pdf"
                 email.attach(attachment_name, pdf_data, "application/pdf")
-                sent_count = email.send()
-                logger.info("email.send() call complete. Result code (sent count): %s", sent_count)
+            except Exception as pdf_err:
+                logger.warning("PDF attachment skipped for Donation ID %s (sending HTML email anyway): %s", donation.id, pdf_err)
+
+            sent_count = email.send()
+            logger.info("email.send() call complete. Result code (sent count): %s", sent_count)
         except Exception as e:
-            logger.error("Failed to generate PDF or send email! Exception: %s. Traceback:\n%s", e, traceback.format_exc())
+            logger.error("Failed to send email receipt! Exception: %s. Traceback:\n%s", e, traceback.format_exc())
     else:
-        logger.warning("Skipping email receipt sending because recipient email_norm is empty/None.")
+        logger.info("Skipping email receipt because recipient email is empty/not provided.")
 
     try:
         from .receipt_service import deliver_donation_receipt_whatsapp
@@ -6340,7 +6321,15 @@ def razorpay_webhook(request):
         return JsonResponse({'error': 'Invalid webhook entity structure'}, status=400)
 
     header_event_id = (request.headers.get('X-Razorpay-Event-Id') or '').strip()
-    sub_id = sub_entity.get('id') or pay_entity.get('subscription_id')
+    pay_notes = pay_entity.get('notes') if isinstance(pay_entity.get('notes'), dict) else {}
+    sub_id = sub_entity.get('id') or pay_entity.get('subscription_id') or pay_notes.get('subscription_id')
+    if not sub_id and isinstance(pay_entity.get('invoice_id'), str) and pay_entity.get('invoice_id') and key_id and key_secret:
+        try:
+            inv_obj = client.invoice.fetch(pay_entity['invoice_id'])
+            if isinstance(inv_obj, dict) and isinstance(inv_obj.get('subscription_id'), str) and inv_obj.get('subscription_id'):
+                sub_id = inv_obj['subscription_id']
+        except Exception as inv_err:
+            webhook_logger.debug("Could not fetch invoice %s for subscription lookup: %s", pay_entity.get('invoice_id'), inv_err)
     pay_id = pay_entity.get('id')
     fallback_event_key = hashlib.sha256(
         f"{event}:{sub_id or ''}:{pay_id or ''}:{raw_body}".encode('utf-8')
@@ -6610,7 +6599,9 @@ def razorpay_webhook(request):
                     'webhook_event_id': event_record_id,
                 },
             )
-            notify_success_args = (donation, donor.email, display_name, float(amount_paid), pay_id)
+            pay_email = pay_entity.get('email') if isinstance(pay_entity.get('email'), str) else None
+            effective_email = (donor.email or '').strip() or (pay_email or '').strip() or None
+            notify_success_args = (donation, effective_email, display_name, float(amount_paid), pay_id)
 
         elif event == 'payment.failed':
             if DonationMandateInstallment.objects.filter(razorpay_payment_id=pay_id, status='failed').exists():

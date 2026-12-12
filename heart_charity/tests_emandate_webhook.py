@@ -826,3 +826,73 @@ class ACHRecurringFullSystemTests(TestCase):
         })
         self.assertEqual(unk_resp.status_code, 200)
         self.assertEqual(unk_resp.json()["status"], "unknown_subscription")
+
+    def test_webhook_invoice_fallback_and_email_with_or_without_address_and_whatsapp(self):
+        from django.core import mail
+
+        mail.outbox.clear()
+        mock_client = MagicMock()
+        mock_client.invoice.fetch.return_value = {"id": "inv_sub_001", "subscription_id": "sub_full_001"}
+
+        with override_settings(
+            EMAIL_BACKEND="django.core.mail.backends.locmem.EmailBackend",
+            DEFAULT_FROM_EMAIL="noreply@ahinsadham.org",
+        ):
+            with patch("heart_charity.views.razorpay.Client", return_value=mock_client), \
+                 patch("heart_charity.receipt_service.generate_receipt_pdf_bytes", return_value=b"%PDF-1.4\n%mock"), \
+                 patch("heart_charity.receipt_service.deliver_donation_receipt_whatsapp") as mock_wa:
+                # 1. Invoice fallback resolves subscription_id when omitted from payment.entity; email + WhatsApp sent
+                resp_with_email = self._post_webhook(
+                    {
+                        "event": "payment.captured",
+                        "payload": {
+                            "payment": {
+                                "entity": {
+                                    "id": "pay_inv_email_01",
+                                    "amount": 10000,
+                                    "invoice_id": "inv_sub_001",
+                                    "method": "nach",
+                                    "status": "captured",
+                                }
+                            }
+                        },
+                    },
+                    event_id="evt_inv_email_01",
+                )
+                self.assertEqual(resp_with_email.status_code, 200)
+                self.assertEqual(resp_with_email.json()["status"], "ok")
+                mock_client.invoice.fetch.assert_called_once_with("inv_sub_001")
+                self.assertEqual(len(mail.outbox), 1)
+                self.assertEqual(mail.outbox[0].to, [self.donor.email])
+                self.assertTrue(any(att[0].endswith(".pdf") for att in mail.outbox[0].attachments))
+                self.assertEqual(mock_wa.call_count, 1)
+                self.assertTrue(Donation.objects.filter(transaction_id="pay_inv_email_01").exists())
+                self.assertTrue(self.Installment.objects.filter(razorpay_payment_id="pay_inv_email_01", status="captured").exists())
+
+                # 2. When donor has no email and payload has no email, mail is skipped but WhatsApp & DB save succeed
+                mail.outbox.clear()
+                self.donor.email = ""
+                self.donor.save(update_fields=["email"])
+                resp_no_email = self._post_webhook(
+                    {
+                        "event": "payment.captured",
+                        "payload": {
+                            "payment": {
+                                "entity": {
+                                    "id": "pay_no_email_01",
+                                    "amount": 10000,
+                                    "subscription_id": "sub_full_001",
+                                    "method": "nach",
+                                    "status": "captured",
+                                }
+                            }
+                        },
+                    },
+                    event_id="evt_no_email_01",
+                )
+                self.assertEqual(resp_no_email.status_code, 200)
+                self.assertEqual(resp_no_email.json()["status"], "ok")
+                self.assertEqual(len(mail.outbox), 0)
+                self.assertEqual(mock_wa.call_count, 2)
+                self.assertTrue(Donation.objects.filter(transaction_id="pay_no_email_01").exists())
+                self.assertTrue(self.Installment.objects.filter(razorpay_payment_id="pay_no_email_01", status="captured").exists())
