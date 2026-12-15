@@ -1,11 +1,36 @@
 import hashlib
 import hmac
 import logging
+import re
 from decimal import Decimal
 
 from django.utils import timezone
 
 logger = logging.getLogger("heart_charity.ach_razorpay")
+
+
+class ContactValidationError(ValueError):
+    """Raised when customer mobile contact is missing or invalid before calling Razorpay."""
+
+
+def normalize_razorpay_contact(raw_contact):
+    """
+    Normalize and validate customer mobile number for Razorpay recurring Auth Links.
+    Never returns None, empty string, or whitespace.
+    """
+    raw = ("" if raw_contact is None else str(raw_contact)).strip()
+    if not raw:
+        raise ContactValidationError("A valid customer mobile number is required for Razorpay e-Mandate registration.")
+    cleaned = re.sub(r"[\s\-()]", "", raw)
+    has_plus = cleaned.startswith("+")
+    digits = cleaned[1:] if has_plus else cleaned
+    if not digits.isdigit():
+        raise ContactValidationError("Enter a valid customer mobile number (digits only, 10 to 15 digits).")
+    if not has_plus and len(digits) == 11 and digits.startswith("0"):
+        digits = digits[1:]
+    if not (10 <= len(digits) <= 15):
+        raise ContactValidationError("Customer mobile number must be between 10 and 15 digits.")
+    return (f"+{digits}" if has_plus else digits)[:15]
 
 
 def _safe_int_or_none(val):
@@ -58,8 +83,10 @@ def create_emandate_registration_link(
         or " ".join(filter(None, [donor.first_name, donor.middle_name, donor.last_name]))
         or "Donor"
     ).strip()
-    contact = (donation_data.get("mobile_number") or donor.contact_number or donor.whatsapp_number or "").strip()
-    email = (donation_data.get("email") or donor.email or "").strip()
+    contact = normalize_razorpay_contact(
+        donation_data.get("mobile_number") or getattr(donor, "contact_number", None) or getattr(donor, "whatsapp_number", None)
+    )
+    email = (donation_data.get("email") or getattr(donor, "email", None) or "").strip()
 
     ts_now = int(timezone.now().timestamp())
     receipt_str = f"D/{donor.id}/{ts_now}"[:40]
@@ -78,14 +105,22 @@ def create_emandate_registration_link(
     purpose_category = str(donation_data.get("purpose_category") or "Schemes")[:255]
     scheme_name = str(donation_data.get("scheme_name") or "SETUP e-ACH")[:255]
 
+    customer_obj = {
+        "name": full_name[:50],
+        "contact": contact,
+    }
+    if email:
+        customer_obj["email"] = email[:255]
+
     payload = {
+        "customer": customer_obj,
         "type": "link",
         "amount": 0,
         "currency": "INR",
         "receipt": receipt_str,
         "description": description,
         "subscription_registration": sub_reg,
-        "sms_notify": 1 if contact else 0,
+        "sms_notify": 1,
         "email_notify": 1 if email else 0,
         "notes": {
             "donor_name": full_name[:255],
@@ -101,19 +136,28 @@ def create_emandate_registration_link(
         },
     }
 
-    if customer_id:
-        payload["customer_id"] = customer_id
-    else:
-        customer_obj = {"name": full_name[:50]}
-        if email:
-            customer_obj["email"] = email[:255]
-        if contact:
-            customer_obj["contact"] = contact[:15]
-        payload["customer"] = customer_obj
-
     if callback_url:
         payload["callback_url"] = callback_url
         payload["callback_method"] = "get"
+
+    masked_contact = ("***" + contact[-4:]) if len(contact) >= 4 else "***"
+    email_domain = email.split("@", 1)[1] if "@" in email else ""
+    sanitized_log = {
+        "type": payload["type"],
+        "amount": payload["amount"],
+        "currency": payload["currency"],
+        "receipt": payload["receipt"],
+        "customer": {
+            "has_name": bool(customer_obj.get("name")),
+            "has_contact": bool(customer_obj.get("contact")),
+            "contact": masked_contact,
+            "email": f"***@{email_domain}" if email_domain else "",
+        },
+        "subscription_registration": payload["subscription_registration"],
+        "sms_notify": payload["sms_notify"],
+        "email_notify": payload["email_notify"],
+    }
+    logger.info("Sending Razorpay registration_link.create payload: %s", sanitized_log)
 
     auth_link = client.registration_link.create(payload)
     if (

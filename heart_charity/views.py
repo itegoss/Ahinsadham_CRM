@@ -5722,7 +5722,7 @@ def donation_view(request):
                         form_data['error'] = err_msg
                         return render(request, 'ACHdonation.html', {'errors': {'__all__': [err_msg]}, 'form_data': form_data, 'is_each': True})
 
-                    from .ach_razorpay import create_emandate_registration_link
+                    from .ach_razorpay import ContactValidationError, create_emandate_registration_link
 
                     client = razorpay.Client(auth=(key_id, key_secret))
                     try:
@@ -5746,6 +5746,12 @@ def donation_view(request):
                         donation_data['registration_link_id'] = reg_id
                         donation_data['max_amount'] = str(max_amount_decimal)
                         request.session['donation_data'] = donation_data
+                    except ContactValidationError as exc:
+                        logger.warning("Invalid donor contact for e-Mandate registration link: %s", exc)
+                        return JsonResponse({
+                            'success': False,
+                            'error': str(exc),
+                        }, status=400)
                     except razorpay.errors.BadRequestError as exc:
                         logger.warning("Razorpay rejected e-Mandate registration link creation: %s", exc)
                         return JsonResponse({

@@ -1247,3 +1247,62 @@ class ACHRecurringFullSystemTests(TestCase):
         self.assertEqual(m.remaining_count, 11)
         self.assertEqual(Donation.objects.filter(donation_mandate=m, transaction_id="pay_deb_001").count(), 1)
         self.assertTrue(self.Installment.objects.filter(razorpay_payment_id="pay_deb_001", status="captured").exists())
+
+    def test_registration_link_always_includes_normalized_customer_contact_and_rejects_missing(self):
+        from heart_charity.ach_razorpay import ContactValidationError, create_emandate_registration_link
+
+        # 1. Even when donor already has a cached razorpay_customer_id (self.mandate.razorpay_customer_id == 'cust_mock_001'),
+        #    outgoing registration_link.create payload MUST include customer.contact normalized and MUST NOT omit customer!
+        mock_client = MagicMock()
+        mock_client.customer.fetch.return_value = {"id": "cust_mock_001"}
+        mock_client.registration_link.create.return_value = {
+            "id": "inv_contact_ok_1",
+            "order_id": "order_contact_ok_1",
+            "customer_id": "cust_mock_001",
+            "short_url": "https://rzp.io/rzp/contactok1",
+            "status": "issued",
+        }
+        end_dt = timezone.now() + timezone.timedelta(days=365)
+
+        with self.assertLogs("heart_charity.ach_razorpay", level="INFO") as cm:
+            auth_link, cust_id, _ = create_emandate_registration_link(
+                client=mock_client,
+                donor=self.donor,
+                amount_decimal=Decimal("500"),
+                end_dt=end_dt,
+                donation_data={
+                    "donor_name": "Meera Jain",
+                    "mobile_number": "09876-500001",
+                    "email": "meera.jain@example.com",
+                    "duration": "12",
+                    "donation_day": "5",
+                },
+            )
+
+        self.assertEqual(auth_link["id"], "inv_contact_ok_1")
+        self.assertEqual(cust_id, "cust_mock_001")
+        sent_payload = mock_client.registration_link.create.call_args[0][0]
+        self.assertIn("customer", sent_payload)
+        self.assertEqual(sent_payload["customer"]["name"], "Meera Jain")
+        self.assertEqual(sent_payload["customer"]["email"], "meera.jain@example.com")
+        self.assertEqual(sent_payload["customer"]["contact"], "9876500001")
+        self.assertNotIn("customer_id", sent_payload)
+        # Sanitized log must confirm contact presence without exposing full mobile/email
+        log_output = "\n".join(cm.output)
+        self.assertIn("'has_contact': True", log_output)
+        self.assertNotIn("9876500001", log_output)
+        self.assertNotIn("meera.jain@", log_output)
+
+        # 2. Missing/blank/invalid contact rejects BEFORE calling Razorpay API
+        no_phone_donor = DonorVolunteer.objects.create(first_name="NoPhone", last_name="Donor")
+        for bad_contact in (None, "", "   ", "12345", "abc987654321"):
+            bad_client = MagicMock()
+            with self.assertRaises(ContactValidationError):
+                create_emandate_registration_link(
+                    client=bad_client,
+                    donor=no_phone_donor,
+                    amount_decimal=Decimal("500"),
+                    end_dt=end_dt,
+                    donation_data={"mobile_number": bad_contact, "email": "nophone@example.com"},
+                )
+            bad_client.registration_link.create.assert_not_called()
