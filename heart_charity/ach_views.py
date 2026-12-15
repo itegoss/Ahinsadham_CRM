@@ -262,13 +262,12 @@ def ach_mandate_create(request):
     if not _user_can_access_ach(request.user):
         return HttpResponseForbidden("You do not have permission to register ACH Mandates.")
 
+    from .ach_razorpay import create_emandate_registration_link
     from .views import (
         _add_months_to_dt,
         _compute_next_mandate_start,
         _find_or_create_donor_from_data,
         _get_ach_purpose_categories,
-        _get_or_create_razorpay_customer,
-        _get_or_create_razorpay_plan,
         _get_razorpay_credentials,
         _validate_donation_post,
     )
@@ -337,52 +336,39 @@ def ach_mandate_create(request):
 
             key_id, key_secret = _get_razorpay_credentials()
             if not key_id or not key_secret:
-                sub_id = f"mock_sub_{uuid.uuid4().hex[:10]}"
-                plan_id = f"mock_plan_{amount_paise}"
-                customer_id = None
-                subscription = {
-                    "id": sub_id,
-                    "plan_id": plan_id,
-                    "status": "created",
-                    "start_at": int(start_dt.timestamp()),
-                    "total_count": duration_months,
-                    "amount": amount_paise,
-                }
+                messages.error(request, "Razorpay credentials are not configured; cannot create ACH subscription.")
+                return render(
+                    request,
+                    "ach_mandate_create.html",
+                    {
+                        "donors": donors,
+                        "categories": categories,
+                        "errors": errors,
+                        "form_data": form_data,
+                        "ach_min_amount": getattr(__import__("django.conf").conf.settings, "ACH_MIN_AMOUNT", 1),
+                        "ach_amount_step": getattr(__import__("django.conf").conf.settings, "ACH_AMOUNT_STEP", 1),
+                        "default_start_date": default_start_dt.strftime("%Y-%m-%d"),
+                        "min_start_date": timezone.localdate().strftime("%Y-%m-%d"),
+                    },
+                )
             else:
                 client = razorpay.Client(auth=(key_id, key_secret))
                 try:
-                    plan_id = _get_or_create_razorpay_plan(client, key_id, amount_paise)
-                    customer_id = _get_or_create_razorpay_customer(client, donor_obj)
-                    full_name = " ".join(
-                        filter(None, [donor_obj.first_name, donor_obj.middle_name, donor_obj.last_name])
+                    callback_url = request.build_absolute_uri(reverse("payment_auth_callback"))
+                    auth_link, customer_id, max_amount_decimal = create_emandate_registration_link(
+                        client=client,
+                        donor=donor_obj,
+                        amount_decimal=amount_decimal,
+                        end_dt=end_dt,
+                        donation_data=donation_data,
+                        callback_url=callback_url,
+                        source="CRM Internal ACH",
                     )
-                    sub_payload = {
-                        "plan_id": plan_id,
-                        "total_count": duration_months,
-                        "quantity": 1,
-                        "start_at": int(start_dt.timestamp()),
-                        "customer_notify": 1,
-                        "notes": {
-                            "donor_name": full_name[:255],
-                            "mobile_number": str(donor_obj.contact_number or "")[:255],
-                            "email": str(donor_obj.email or "")[:255],
-                            "pan_number": str(donor_obj.pan_number or "")[:255],
-                            "purpose_category": str(purpose_category)[:255],
-                            "donation_day": str(donation_day),
-                            "duration_months": str(duration_months),
-                            "reference": str(donation_data.get("reference") or "")[:255],
-                            "source": "CRM Internal ACH",
-                        },
-                    }
-                    if customer_id:
-                        sub_payload["customer_id"] = customer_id
-                    subscription = client.subscription.create(sub_payload)
-                    sub_id = subscription["id"]
-                    if isinstance(subscription, dict) and subscription.get("customer_id"):
-                        customer_id = subscription.get("customer_id")
+                    reg_id = auth_link["id"]
+                    order_id = auth_link.get("order_id") if isinstance(auth_link.get("order_id"), str) else None
                 except Exception as exc:
-                    logger.exception("CRM ACH subscription creation failed: %s", exc)
-                    messages.error(request, f"Razorpay subscription creation failed: {exc}")
+                    logger.exception("CRM ACH registration auth link creation failed: %s", exc)
+                    messages.error(request, f"Razorpay e-Mandate registration link creation failed: {exc}")
                     return render(
                         request,
                         "ach_mandate_create.html",
@@ -391,6 +377,8 @@ def ach_mandate_create(request):
                             "categories": categories,
                             "errors": errors,
                             "form_data": form_data,
+                            "ach_min_amount": getattr(__import__("django.conf").conf.settings, "ACH_MIN_AMOUNT", 1),
+                            "ach_amount_step": getattr(__import__("django.conf").conf.settings, "ACH_AMOUNT_STEP", 1),
                             "default_start_date": default_start_dt.strftime("%Y-%m-%d"),
                             "min_start_date": timezone.localdate().strftime("%Y-%m-%d"),
                         },
@@ -400,10 +388,14 @@ def ach_mandate_create(request):
                 donor=donor_obj,
                 scheme_name="SETUP e-ACH",
                 purpose_category=purpose_category,
-                plan_id=subscription.get("plan_id") or plan_id,
+                plan_id=None,
                 razorpay_customer_id=customer_id if isinstance(customer_id, str) else None,
-                subscription_id=sub_id,
+                registration_link_id=reg_id,
+                razorpay_order_id=order_id,
+                subscription_id=reg_id,
+                payment_method_type="emandate",
                 monthly_amount=amount_decimal,
+                max_amount=max_amount_decimal,
                 frequency="monthly",
                 duration_months=duration_months,
                 donation_day=donation_day,
@@ -416,16 +408,30 @@ def ach_mandate_create(request):
                 want_80g=bool(donation_data.get("want_80g")),
                 place_of_donation="CRM Internal",
                 authorization_status="pending",
-                status=subscription.get("status") or "created",
-                remaining_count=int(subscription.get("remaining_count") or duration_months),
-                short_url=subscription.get("short_url") if isinstance(subscription.get("short_url"), str) else None,
+                status="authorization_pending",
+                remaining_count=duration_months,
+                short_url=auth_link.get("short_url") if isinstance(auth_link.get("short_url"), str) else None,
                 created_by=request.user,
             )
 
             if post_copy.get("launch_checkout") == "1":
                 request.session["donation_data"] = donation_data
-                request.session["razorpay_subscription"] = subscription
+                request.session["razorpay_auth_link"] = auth_link
+                request.session["last_mandate_info"] = {
+                    "subscription_id": mandate.subscription_id,
+                    "registration_link_id": mandate.registration_link_id,
+                    "monthly_amount": str(mandate.monthly_amount),
+                    "max_amount": str(mandate.max_amount or mandate.monthly_amount),
+                    "duration_months": mandate.duration_months,
+                    "donation_day": mandate.donation_day,
+                    "donor_name": " ".join(filter(None, [donor_obj.first_name, donor_obj.middle_name, donor_obj.last_name])).strip(),
+                    "start_date": timezone.localtime(mandate.start_at).strftime("%d %b %Y") if mandate.start_at else "",
+                    "authorization_status": mandate.authorization_status,
+                    "status": mandate.status,
+                    "short_url": mandate.short_url or "",
+                }
                 request.session.pop("razorpay_order", None)
+                request.session.pop("razorpay_subscription", None)
                 return redirect("payment")
 
             messages.success(request, f"ACH Mandate {mandate.subscription_id} created successfully.")
@@ -475,10 +481,16 @@ def ach_mandate_action(request, mandate_id):
         if not is_mock_sub and key_id and key_secret:
             client = razorpay.Client(auth=(key_id, key_secret))
             try:
-                client.subscription.cancel(mandate.subscription_id)
+                if mandate.registration_link_id:
+                    if mandate.mandate_id and mandate.razorpay_customer_id:
+                        client.token.delete(mandate.razorpay_customer_id, mandate.mandate_id)
+                    else:
+                        client.invoice.cancel(mandate.registration_link_id)
+                else:
+                    client.subscription.cancel(mandate.subscription_id)
             except Exception as exc:
                 logger.warning("Razorpay cancel failed for %s: %s", mandate.subscription_id, exc)
-                messages.error(request, f"Could not cancel subscription in Razorpay: {exc}")
+                messages.error(request, f"Could not cancel mandate in Razorpay: {exc}")
                 return redirect("ach_mandate_detail", mandate_id=mandate.id)
         mandate.status = "cancelled"
         mandate.cancelled_at = timezone.now()
@@ -521,23 +533,12 @@ def ach_mandate_action(request, mandate_id):
         if is_mock_sub or not key_id or not key_secret:
             messages.info(request, "Local/mock mandate cannot be synced from live Razorpay.")
             return redirect("ach_mandate_detail", mandate_id=mandate.id)
+        from .ach_razorpay import sync_mandate_from_razorpay
+
         client = razorpay.Client(auth=(key_id, key_secret))
         try:
-            res = client.subscription.fetch(mandate.subscription_id)
-            if isinstance(res, dict):
-                mandate.status = res.get("status") or mandate.status
-                if "paid_count" in res and res.get("paid_count") is not None:
-                    mandate.paid_count = int(res.get("paid_count") or 0)
-                if "remaining_count" in res and res.get("remaining_count") is not None:
-                    mandate.remaining_count = int(res.get("remaining_count") or 0)
-                if isinstance(res.get("short_url"), str) and res.get("short_url"):
-                    mandate.short_url = res["short_url"]
-                if isinstance(res.get("customer_id"), str) and res.get("customer_id"):
-                    mandate.razorpay_customer_id = res["customer_id"]
-                if mandate.status in {"authenticated", "active"}:
-                    mandate.authorization_status = "authenticated"
-                mandate.save()
-                messages.success(request, f"Synced latest Razorpay status: {mandate.status}.")
+            sync_mandate_from_razorpay(client, mandate)
+            messages.success(request, f"Synced latest Razorpay status: {mandate.status} (Auth: {mandate.authorization_status}).")
         except Exception as exc:
             logger.warning("Razorpay sync failed for %s: %s", mandate.subscription_id, exc)
             messages.error(request, f"Unable to sync status from Razorpay: {exc}")

@@ -85,10 +85,16 @@
 <div class="container fade-in">
     <div class="payment-card slide-up">
         <div class="payment-header">
-            <h3><i class="fas fa-receipt me-2"></i> {% if is_subscription %}E-Mandate Summary{% else %}Payment Summary{% endif %}</h3>
+            <h3><i class="fas fa-receipt me-2"></i> {% if is_auth_link or is_subscription %}E-Mandate Authorization (Pending){% else %}Payment Summary{% endif %}</h3>
         </div>
         
         <div class="payment-body">
+            {% if is_auth_link %}
+            <div class="alert alert-info py-2 px-3 small mb-3">
+                <i class="fas fa-university me-1"></i>
+                <strong>Status: Pending Bank Authorization.</strong> Razorpay has generated your ₹0.00 e-Mandate registration link and sent a <strong>Pay here</strong> link to your email/SMS. Click below to complete bank authorization directly on Razorpay.
+            </div>
+            {% endif %}
             <div class="summary-item">
                 <span class="summary-label">Donor Name</span>
                 <span class="summary-value">{{ donation.name }}</span>
@@ -106,7 +112,13 @@
                 <span class="summary-value">{{ donation.mobile_number }}</span>
             </div>
 
-            {% if is_subscription %}
+            {% if is_auth_link or is_subscription %}
+            {% if registration_link_id %}
+            <div class="summary-item">
+                <span class="summary-label">Registration Link ID</span>
+                <span class="summary-value font-monospace small">{{ registration_link_id }}</span>
+            </div>
+            {% endif %}
             <div class="summary-item">
                 <span class="summary-label">Duration</span>
                 <span class="summary-value">{{ donation.duration }} months</span>
@@ -115,16 +127,31 @@
                 <span class="summary-label">Donation Day</span>
                 <span class="summary-value">Every {{ donation.donation_day }}th of Month</span>
             </div>
+            {% if max_amount %}
+            <div class="summary-item">
+                <span class="summary-label">Max Mandate Cap</span>
+                <span class="summary-value">₹{{ max_amount }}</span>
+            </div>
+            {% endif %}
             {% endif %}
             
             <div class="summary-item align-items-center">
-                <span class="summary-label">{% if is_subscription %}Monthly Amount{% else %}Total Amount{% endif %}</span>
-                <span class="summary-value amount-highlight">₹{{ donation.donation_amount }}{% if is_subscription %} / mo{% endif %}</span>
+                <span class="summary-label">{% if is_auth_link or is_subscription %}Monthly Amount{% else %}Total Amount{% endif %}</span>
+                <span class="summary-value amount-highlight">₹{{ donation.donation_amount }}{% if is_auth_link or is_subscription %} / mo{% endif %}</span>
             </div>
 
+            {% if is_auth_link and auth_link_url %}
+            <a id="rzp-auth-link-btn" href="{{ auth_link_url }}" class="btn btn-brand w-100 btn-lg mt-2">
+                Continue to Authorize Bank e-Mandate <i class="fas fa-university ms-2"></i>
+            </a>
+            <div class="text-center text-muted small mt-2">
+                Redirects directly to Razorpay's official Bank e-Mandate page (₹0.00 registration).
+            </div>
+            {% else %}
             <button id="rzp-button" class="btn btn-brand w-100 btn-lg mt-2">
                 {% if is_subscription %}Continue to Authorize Monthly Donation{% else %}Pay with Razorpay{% endif %} <i class="fas fa-lock ms-2"></i>
             </button>
+            {% endif %}
         </div>
     </div>
 </div>
@@ -136,6 +163,8 @@
 <script src="https://checkout.razorpay.com/v1/checkout.js"></script>
 <script>
 (function() {
+    const isAuthLink = {{ is_auth_link|yesno:"true,false" }};
+    if (isAuthLink) return;
     const isSubscription = {{ is_subscription|yesno:"true,false" }};
     const order = {{ order|safe }};
     const subscription = {{ subscription|safe }};
@@ -144,7 +173,9 @@
         ? 'Continue to Authorize Monthly Donation <i class="fas fa-lock ms-2"></i>'
         : 'Pay with Razorpay <i class="fas fa-lock ms-2"></i>';
 
-    document.getElementById('rzp-button').addEventListener('click', function(e) {
+    const rzpBtn = document.getElementById('rzp-button');
+    if (!rzpBtn) return;
+    rzpBtn.addEventListener('click', function(e) {
         e.preventDefault();
         
         const btn = this;
@@ -245,7 +276,8 @@
 
         const rzp = new Razorpay(options);
         rzp.on('payment.failed', function (response){
-            alert('Payment failed. Reason: ' + response.error.description);
+            const errMsg = (response && response.error && response.error.description) ? response.error.description : 'Payment authorization could not be completed.';
+            alert('Payment failed. Reason: ' + errMsg);
             btn.innerHTML = defaultBtnHtml;
             btn.disabled = false;
         });

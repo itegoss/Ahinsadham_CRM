@@ -123,6 +123,7 @@ urlpatterns = [
     path('', schemes_view, name='schemes_home'),
     path('payment/', payment_view, name='payment'),
     path('payment/verify/', payment_verify, name='payment_verify'),
+    path('payment/auth-callback/', views.payment_auth_callback, name='payment_auth_callback'),
     path('payment/success/', payment_success, name='payment_success'),
     path('payment/failed/', payment_failed, name='payment_failed'),
     path('razorpay/webhook/', views.razorpay_webhook, name='razorpay_webhook'),

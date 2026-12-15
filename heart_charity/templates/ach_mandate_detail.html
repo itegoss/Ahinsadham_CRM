@@ -70,9 +70,19 @@
               <div class="kv-val text-success">₹{{ mandate.monthly_amount }} / {{ mandate.frequency }}</div>
             </div>
             <div class="col-6">
-              <div class="kv-label">Subscription ID</div>
-              <div class="kv-val font-monospace small">{{ mandate.subscription_id }}</div>
+              <div class="kv-label">Max Mandate Amount</div>
+              <div class="kv-val">{% if mandate.max_amount %}₹{{ mandate.max_amount }}{% else %}-{% endif %}</div>
             </div>
+            <div class="col-6">
+              <div class="kv-label">Registration / Subscription ID</div>
+              <div class="kv-val font-monospace small">{{ mandate.registration_link_id|default:mandate.subscription_id }}</div>
+            </div>
+            {% if mandate.razorpay_order_id %}
+            <div class="col-6">
+              <div class="kv-label">Razorpay Order ID</div>
+              <div class="kv-val font-monospace small">{{ mandate.razorpay_order_id }}</div>
+            </div>
+            {% endif %}
             <div class="col-6">
               <div class="kv-label">Razorpay Customer ID</div>
               <div class="kv-val font-monospace small">{{ mandate.razorpay_customer_id|default:"-" }}</div>

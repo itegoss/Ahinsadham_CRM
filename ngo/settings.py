@@ -95,16 +95,16 @@ if 'test' in sys.argv or os.environ.get('DATABASE_ENGINE') == 'sqlite3':
         }
     }
 else:
-    DATABASES = {
-        'default': {
-            'ENGINE': 'django.db.backends.postgresql',
-            'NAME': os.environ.get('DATABASE_NAME'),
-            'USER': os.environ.get('DATABASE_USER'),
-            'PASSWORD': os.environ.get('DATABASE_PASSWORD'),
-            'HOST': os.environ.get('DATABASE_HOST'),
-            'PORT': os.environ.get('DATABASE_PORT'),
-        }
+   DATABASES = {
+    'default': {
+        'ENGINE': 'django.db.backends.postgresql',
+        'NAME': 'Ahinsadhamm',
+        'USER': 'postgres',
+        'PASSWORD': 'admin',
+        'HOST': '127.0.0.1',
+        'PORT': '5432',
     }
+}
 
 
 AUTH_PASSWORD_VALIDATORS = [
@@ -185,9 +185,9 @@ AWS_DEFAULT_ACL = os.environ.get("AWS_DEFAULT_ACL")
 AWS_S3_VERITY = os.environ.get("AWS_S3_VERITY", "True") == 'True'
 DEFAULT_FILE_STORAGE = os.environ.get("DEFAULT_FILE_STORAGE")
 
-# Razorpay Test Keys
-RAZORPAY_KEY_ID = "rzp_live_VYcozrWng2p4M0"
-RAZORPAY_KEY_SECRET = "qwL7A2iiPT3xMZvNdBFouGzF"
+# Razorpay Credentials (loaded strictly from environment; never hardcoded)
+RAZORPAY_KEY_ID = os.environ.get("RAZORPAY_KEY_ID", "").strip()
+RAZORPAY_KEY_SECRET = os.environ.get("RAZORPAY_KEY_SECRET", "").strip()
 
 STORAGES = {
     "default": {

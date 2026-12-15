@@ -879,20 +879,39 @@ class SetupEachMandateTestCase(TestCase):
         import json
         from unittest.mock import MagicMock, patch
         from django.utils import timezone
-        from heart_charity.models import DonationMandate, RazorpaySubscriptionPlan
+        from heart_charity.models import DonationMandate
 
         mock_client = MagicMock()
-        mock_client.plan.create.return_value = {"id": "plan_test_1000"}
-        mock_client.subscription.create.return_value = {
-            "id": "sub_test_001",
-            "plan_id": "plan_test_1000",
-            "status": "created",
+        mock_client.customer.create.return_value = {"id": "cust_each_001"}
+        mock_client.registration_link.create.return_value = {
+            "id": "inv_each_001",
+            "order_id": "order_each_001",
+            "customer_id": "cust_each_001",
+            "status": "issued",
+            "auth_link_status": "issued",
+            "amount": 0,
+            "short_url": "https://rzp.io/rzp/each001",
         }
-        mock_client.subscription.fetch.return_value = {
-            "id": "sub_test_001",
-            "status": "authenticated",
-            "paid_count": 0,
-            "remaining_count": 24,
+        mock_client.invoice.fetch.return_value = {
+            "id": "inv_each_001",
+            "customer_id": "cust_each_001",
+            "order_id": "order_each_001",
+            "payment_id": "pay_auth_002",
+            "status": "paid",
+            "auth_link_status": "paid",
+        }
+        mock_client.payment.fetch.return_value = {
+            "id": "pay_auth_002",
+            "method": "emandate",
+            "token_id": "token_each_002",
+            "status": "captured",
+        }
+        mock_client.token.fetch.return_value = {
+            "id": "token_each_002",
+            "method": "emandate",
+            "max_amount": 100000,
+            "recurring": True,
+            "recurring_details": {"status": "confirmed", "failure_reason": None},
         }
 
         payload = {
@@ -920,78 +939,60 @@ class SetupEachMandateTestCase(TestCase):
             self.assertEqual(resp.status_code, 200)
             data = resp.json()
             self.assertTrue(data["success"])
-            self.assertTrue(data["is_subscription"])
-            self.assertEqual(data["subscription"]["id"], "sub_test_001")
-            self.assertEqual(mock_client.plan.create.call_count, 1)
-            self.assertEqual(mock_client.subscription.create.call_count, 1)
+            self.assertTrue(data["is_auth_link"])
+            self.assertEqual(data["registration_link_id"], "inv_each_001")
+            self.assertEqual(data["auth_link_url"], "https://rzp.io/rzp/each001")
+            self.assertEqual(mock_client.registration_link.create.call_count, 1)
 
-            sub_args = mock_client.subscription.create.call_args[0][0]
-            self.assertEqual(sub_args["total_count"], 24)
-            start_dt = timezone.localtime(timezone.datetime.fromtimestamp(sub_args["start_at"], tz=timezone.get_current_timezone()))
-            self.assertEqual(start_dt.day, 15)
+            reg_args = mock_client.registration_link.create.call_args[0][0]
+            self.assertEqual(reg_args["amount"], 0)
+            self.assertEqual(reg_args["type"], "link")
+            self.assertEqual(reg_args["subscription_registration"]["method"], "emandate")
+            self.assertEqual(reg_args["subscription_registration"]["max_amount"], 100000)
 
-            # Second subscription of same Rs 1000 amount must reuse cached plan_id
-            mock_client.subscription.create.return_value = {
-                "id": "sub_test_002",
-                "plan_id": "plan_test_1000",
-                "status": "created",
-            }
-            resp2 = self.client.post(
-                reverse("donation_form"),
-                payload,
-                HTTP_X_REQUESTED_WITH="XMLHttpRequest",
-            )
-            self.assertEqual(resp2.status_code, 200)
-            self.assertEqual(mock_client.plan.create.call_count, 1)
-            self.assertEqual(RazorpaySubscriptionPlan.objects.count(), 1)
-
-            # Verify authorization for sub_test_002
-            verify_resp = self.client.post(
-                reverse("payment_verify"),
+            # Auth Link callback verifies server-side with Razorpay Invoice + Token APIs
+            cb_msg = "inv_each_001|D/1|paid|pay_auth_002"
+            cb_sig = hmac.new(b"rzp_test_secret", cb_msg.encode("utf-8"), hashlib.sha256).hexdigest()
+            cb_resp = self.client.get(
+                reverse("payment_auth_callback"),
                 {
+                    "razorpay_invoice_id": "inv_each_001",
+                    "razorpay_invoice_receipt": "D/1",
+                    "razorpay_invoice_status": "paid",
                     "razorpay_payment_id": "pay_auth_002",
-                    "razorpay_subscription_id": "sub_test_002",
-                    "razorpay_signature": "valid_sig",
+                    "razorpay_signature": cb_sig,
                 },
-                HTTP_X_REQUESTED_WITH="XMLHttpRequest",
             )
-            self.assertEqual(verify_resp.status_code, 200)
-            self.assertTrue(verify_resp.json()["success"])
-            mock_client.utility.verify_subscription_payment_signature.assert_called_once_with({
-                "razorpay_subscription_id": "sub_test_002",
-                "razorpay_payment_id": "pay_auth_002",
-                "razorpay_signature": "valid_sig",
-            })
+            self.assertEqual(cb_resp.status_code, 302)
+            self.assertIn("success", cb_resp.url)
 
-        mandate = DonationMandate.objects.get(subscription_id="sub_test_002")
-        self.assertEqual(mandate.status, "authenticated")
+        mandate = DonationMandate.objects.get(registration_link_id="inv_each_001")
+        self.assertEqual(mandate.authorization_status, "authenticated")
+        self.assertEqual(mandate.status, "active")
+        self.assertEqual(mandate.mandate_id, "token_each_002")
         self.assertEqual(str(mandate.monthly_amount), "1000.00")
         self.assertEqual(mandate.duration_months, 24)
         self.assertEqual(mandate.donation_day, 15)
         self.assertEqual(Donation.objects.filter(donor=mandate.donor).count(), 0)
 
-        # Success page displays mandate details
+        # Success page displays verified mandate details
         success_resp = self.client.get(reverse("payment_success"))
         self.assertEqual(success_resp.status_code, 200)
         self.assertIn("E-Mandate Authorized Successfully!", success_resp.content.decode("utf-8"))
 
-        # Test Razorpay webhook (subscription.charged) creates monthly Donation idempotently
+        # Test Razorpay webhook (payment.captured for recurring debit) creates monthly Donation idempotently
         webhook_body = json.dumps({
-            "event": "subscription.charged",
+            "event": "payment.captured",
             "payload": {
-                "subscription": {
-                    "entity": {
-                        "id": "sub_test_002",
-                        "status": "active",
-                        "paid_count": 1,
-                        "remaining_count": 23,
-                    }
-                },
                 "payment": {
                     "entity": {
                         "id": "pay_monthly_001",
+                        "order_id": "order_rec_monthly_001",
+                        "customer_id": "cust_each_001",
+                        "token_id": "token_each_002",
+                        "method": "emandate",
                         "amount": 100000,
-                        "subscription_id": "sub_test_002",
+                        "status": "captured",
                     }
                 },
             },

@@ -1323,13 +1323,28 @@
             <i class="fas fa-check"></i>
         </div>
         {% if mandate_info %}
+        {% if mandate_info.authorization_status == 'authenticated' %}
         <h2 class="result-title">E-Mandate Authorized Successfully!</h2>
-        <p class="result-text">Thank you for setting up your monthly recurring donation. Your e-Mandate has been authorized and monthly receipts will be sent automatically after each deduction.</p>
+        <p class="result-text">Thank you for setting up your monthly recurring donation. Your bank e-Mandate has been confirmed and monthly receipts will be sent automatically after each deduction.</p>
+        {% else %}
+        <h2 class="result-title">e-Mandate Authorization Request Created (Pending)</h2>
+        <p class="result-text">Your bank e-Mandate authorization link has been created and sent by Razorpay to your email/SMS. Your recurring donation will become active only after bank mandate confirmation.</p>
+        {% endif %}
         <div class="mandate-summary-box">
+            <div class="mandate-summary-row">
+                <span class="text-muted">Authorization Status</span>
+                <strong>{{ mandate_info.authorization_status|default:"pending"|title }}</strong>
+            </div>
             <div class="mandate-summary-row">
                 <span class="text-muted">Monthly Amount</span>
                 <strong>₹{{ mandate_info.monthly_amount }} / month</strong>
             </div>
+            {% if mandate_info.max_amount %}
+            <div class="mandate-summary-row">
+                <span class="text-muted">Maximum Mandate Limit</span>
+                <strong>₹{{ mandate_info.max_amount }}</strong>
+            </div>
+            {% endif %}
             <div class="mandate-summary-row">
                 <span class="text-muted">Duration</span>
                 <strong>{{ mandate_info.duration_months }} months</strong>
@@ -1345,10 +1360,19 @@
             </div>
             {% endif %}
             <div class="mandate-summary-row">
-                <span class="text-muted">Subscription ID</span>
-                <strong>{{ mandate_info.subscription_id }}</strong>
+                <span class="text-muted">Registration / Reference ID</span>
+                <strong>{{ mandate_info.registration_link_id|default:mandate_info.subscription_id }}</strong>
             </div>
+            {% if mandate_info.mandate_id %}
+            <div class="mandate-summary-row">
+                <span class="text-muted">Mandate / Token ID</span>
+                <strong>{{ mandate_info.mandate_id }}</strong>
+            </div>
+            {% endif %}
         </div>
+        {% if mandate_info.authorization_status != 'authenticated' and mandate_info.short_url %}
+        <a href="{{ mandate_info.short_url }}" class="btn btn-brand w-100 mb-2">Continue to Bank e-Mandate Authorization <i class="fas fa-external-link-alt ms-1"></i></a>
+        {% endif %}
         {% else %}
         <h2 class="result-title">Donation Successful!</h2>
         <p class="result-text">Thank you for your generous contribution. Your support means a lot to us and helps bring positive change.</p>
@@ -2437,9 +2461,18 @@ function validateForm() {
 }
 
 // ── Form Submit ──
+let isAchSubmitInFlight = false;
+function setSubmitLock(locked) {
+    isAchSubmitInFlight = locked;
+    const submitBtn = document.getElementById('step2SubmitBtn');
+    if (submitBtn) submitBtn.disabled = locked;
+}
+
 document.getElementById('donationForm').addEventListener('submit', function(e) {
     e.preventDefault();
+    if (isAchSubmitInFlight) return;
     if (!validateForm()) return;
+    setSubmitLock(true);
 
     // Highlight Payment step in indicator
     const step3Indicator = document.getElementById('stepIndicator3');
@@ -2467,6 +2500,7 @@ document.getElementById('donationForm').addEventListener('submit', function(e) {
     .then(r => r.json())
     .then(data => {
         if (!data || !data.success) {
+            setSubmitLock(false);
             loader.classList.remove('active');
             if (data && data.errors) {
                 Object.keys(data.errors).forEach(k => {
@@ -2519,7 +2553,15 @@ document.getElementById('donationForm').addEventListener('submit', function(e) {
             return;
         }
 
-        // Real Razorpay flow (Subscription e-Mandate or One-Time Order)
+        // Registration Auth Link flow (live Ahinsadham e-Mandate flow - redirects to Razorpay Bank Auth Link)
+        if (data.is_auth_link && (data.redirect_url || data.auth_link_url)) {
+            loaderText.textContent = 'e-Mandate request created. Opening Razorpay Bank Authorization...';
+            showToast('Authorization link created and sent via Razorpay. Redirecting...', 'success');
+            window.location.href = data.redirect_url || data.auth_link_url;
+            return;
+        }
+
+        // Legacy Subscription / One-Time Order Checkout flow
         const isSubscription = Boolean(data.is_subscription && data.subscription);
         const options = isSubscription ? {
             key: data.key_id,
@@ -2548,13 +2590,13 @@ document.getElementById('donationForm').addEventListener('submit', function(e) {
                     return cookieValue;
                 })('csrftoken');
 
-                fetch('{% url "payment_verify" %}', { method: 'POST', body: pv, headers: { 'X-CSRFToken': csrftoken } })
+                fetch('{% url "payment_verify" %}', { method: 'POST', body: pv, headers: { 'X-CSRFToken': csrftoken, 'X-Requested-With': 'XMLHttpRequest' } })
                 .then(r => { if (!r.ok) throw new Error('Server returned ' + r.status); return r.json(); })
                 .then(resp => {
                     window.location.href = (resp && resp.success) ? resp.redirect_url : '{% url "payment_failed" %}';
                 }).catch(() => { window.location.href = '{% url "payment_failed" %}'; });
             },
-            modal: { ondismiss: function() { loader.classList.remove('active'); const s3 = document.getElementById('stepIndicator3'); if (s3) s3.classList.remove('active'); } },
+            modal: { ondismiss: function() { setSubmitLock(false); loader.classList.remove('active'); const s3 = document.getElementById('stepIndicator3'); if (s3) s3.classList.remove('active'); } },
             prefill: {
                 name: `${document.getElementById('id_first_name')?.value || ''} ${document.getElementById('id_middle_name')?.value || ''} ${document.getElementById('id_last_name')?.value || ''}`.replace(/\s+/g, ' ').trim(),
                 email: document.getElementById('id_email') ? document.getElementById('id_email').value : '',
@@ -2590,13 +2632,13 @@ document.getElementById('donationForm').addEventListener('submit', function(e) {
                     return cookieValue;
                 })('csrftoken');
 
-                fetch('{% url "payment_verify" %}', { method: 'POST', body: pv, headers: { 'X-CSRFToken': csrftoken } })
+                fetch('{% url "payment_verify" %}', { method: 'POST', body: pv, headers: { 'X-CSRFToken': csrftoken, 'X-Requested-With': 'XMLHttpRequest' } })
                 .then(r => { if (!r.ok) throw new Error('Server returned ' + r.status); return r.json(); })
                 .then(resp => {
                     window.location.href = (resp && resp.success) ? resp.redirect_url : '{% url "payment_failed" %}';
                 }).catch(() => { window.location.href = '{% url "payment_failed" %}'; });
             },
-            modal: { ondismiss: function() { loader.classList.remove('active'); const s3 = document.getElementById('stepIndicator3'); if (s3) s3.classList.remove('active'); } },
+            modal: { ondismiss: function() { setSubmitLock(false); loader.classList.remove('active'); const s3 = document.getElementById('stepIndicator3'); if (s3) s3.classList.remove('active'); } },
             prefill: {
                 name: `${document.getElementById('id_first_name')?.value || ''} ${document.getElementById('id_middle_name')?.value || ''} ${document.getElementById('id_last_name')?.value || ''}`.replace(/\s+/g, ' ').trim(),
                 email: document.getElementById('id_email') ? document.getElementById('id_email').value : '',
@@ -2607,15 +2649,18 @@ document.getElementById('donationForm').addEventListener('submit', function(e) {
 
         const rzp = new Razorpay(options);
         rzp.on('payment.failed', function(response) {
+            setSubmitLock(false);
             loader.classList.remove('active');
             const s3 = document.getElementById('stepIndicator3');
             if (s3) s3.classList.remove('active');
-            showToast('Payment failed: ' + response.error.description, 'error');
+            const errMsg = (response && response.error && response.error.description) ? response.error.description : 'Payment authorization could not be completed.';
+            showToast('Payment failed: ' + errMsg, 'error');
         });
         loader.classList.remove('active');
         rzp.open();
     })
     .catch(error => {
+        setSubmitLock(false);
         console.error('Error:', error);
         loader.classList.remove('active');
         showToast('A network error occurred. Please try again.', 'error');

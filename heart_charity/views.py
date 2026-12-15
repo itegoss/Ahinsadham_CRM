@@ -5126,8 +5126,21 @@ def _get_or_create_razorpay_customer(client, donor):
         .values_list("razorpay_customer_id", flat=True)
         .first()
     )
-    if existing:
-        return existing
+    if existing and client:
+        try:
+            fetched_cust = client.customer.fetch(existing)
+            if isinstance(fetched_cust, dict):
+                if fetched_cust.get("id") == existing:
+                    return existing
+            else:
+                # Non-dict response in mocked unit tests
+                return existing
+        except Exception as fetch_exc:
+            logger.info(
+                "Cached Razorpay customer %s is not valid for active credentials (%s); creating a new customer.",
+                existing,
+                fetch_exc,
+            )
     if not client:
         return None
     full_name = " ".join(filter(None, [donor.first_name, donor.middle_name, donor.last_name])).strip() or "Donor"
@@ -5702,95 +5715,39 @@ def donation_view(request):
                     place_of_donation = ", ".join(utm_values) if utm_values else None
 
                     if not key_id or not key_secret:
-                        mock_sub_id = f"mock_sub_{uuid.uuid4().hex[:10]}"
-                        subscription = {
-                            'id': mock_sub_id,
-                            'plan_id': f"mock_plan_{amount_paise}",
-                            'status': 'created',
-                            'start_at': start_at_ts,
-                            'total_count': duration_months,
-                            'amount': amount_paise,
-                        }
-                        if donor_obj:
-                            DonationMandate.objects.update_or_create(
-                                subscription_id=mock_sub_id,
-                                defaults={
-                                    'donor': donor_obj,
-                                    'scheme_name': scheme_name or 'SETUP e-ACH',
-                                    'purpose_category': donation_data['purpose_category'],
-                                    'plan_id': subscription['plan_id'],
-                                    'monthly_amount': Decimal(donation_data['donation_amount']),
-                                    'frequency': 'monthly',
-                                    'duration_months': duration_months,
-                                    'donation_day': donation_day,
-                                    'start_at': start_dt,
-                                    'end_at': end_dt,
-                                    'next_debit_at': start_dt,
-                                    'reference': donation_data.get('reference') or None,
-                                    'name_on_receipt': donation_data.get('name_on_receipt') or None,
-                                    'aadhaar_number': donation_data.get('aadhaar_number') or None,
-                                    'want_80g': bool(donation_data.get('want_80g')),
-                                    'place_of_donation': place_of_donation,
-                                    'authorization_status': 'pending',
-                                    'status': 'created',
-                                    'remaining_count': duration_months,
-                                    'created_by': request.user if getattr(request, 'user', None) and request.user.is_authenticated else None,
-                                },
-                            )
-                        request.session['razorpay_subscription'] = subscription
+                        logger.error("Razorpay credentials missing during e-ACH subscription creation.")
+                        err_msg = "Razorpay credentials are not configured. Cannot create a recurring e-Mandate subscription."
                         if _is_ajax(request):
-                            return JsonResponse({
-                                'success': True,
-                                'is_subscription': True,
-                                'subscription': subscription,
-                                'is_mock': True,
-                            })
-                        return redirect('payment')
+                            return JsonResponse({'success': False, 'error': err_msg}, status=503)
+                        form_data['error'] = err_msg
+                        return render(request, 'ACHdonation.html', {'errors': {'__all__': [err_msg]}, 'form_data': form_data, 'is_each': True})
+
+                    from .ach_razorpay import create_emandate_registration_link
 
                     client = razorpay.Client(auth=(key_id, key_secret))
                     try:
-                        plan_id = _get_or_create_razorpay_plan(client, key_id, amount_paise)
-                        customer_id = _get_or_create_razorpay_customer(client, donor_obj)
-                        full_name = (
-                            donation_data.get('donor_name')
-                            or ' '.join(filter(None, [
-                                donation_data.get('first_name'),
-                                donation_data.get('middle_name'),
-                                donation_data.get('last_name'),
-                            ]))
+                        callback_url = request.build_absolute_uri(reverse('payment_auth_callback'))
+                        auth_link, customer_id, max_amount_decimal = create_emandate_registration_link(
+                            client=client,
+                            donor=donor_obj,
+                            amount_decimal=Decimal(donation_data['donation_amount']),
+                            end_dt=end_dt,
+                            donation_data=donation_data,
+                            callback_url=callback_url,
+                            source="Public ACH",
                         )
-                        sub_payload = {
-                            'plan_id': plan_id,
-                            'total_count': duration_months,
-                            'quantity': 1,
-                            'start_at': start_at_ts,
-                            'customer_notify': 1,
-                            'notes': {
-                                'donor_name': full_name[:255],
-                                'name_on_receipt': str(donation_data.get('name_on_receipt') or '')[:255],
-                                'mobile_number': str(donation_data.get('mobile_number') or '')[:255],
-                                'email': str(donation_data.get('email') or '')[:255],
-                                'purpose_category': str(donation_data['purpose_category'])[:255],
-                                'donation_day': str(donation_day),
-                                'duration_months': str(duration_months),
-                                'reference': str(donation_data.get('reference') or '')[:255],
-                                'scheme_name': str(scheme_name or 'SETUP e-ACH')[:255],
-                            },
-                        }
-                        if customer_id:
-                            sub_payload['customer_id'] = customer_id
-                        subscription = client.subscription.create(sub_payload)
-                        if not isinstance(subscription, dict) or not isinstance(subscription.get('id'), str) or not subscription.get('id'):
-                            raise ValueError("Invalid response received from Razorpay Subscription API.")
-                        if subscription.get('customer_id'):
-                            customer_id = subscription.get('customer_id')
+                        reg_id = auth_link['id']
+                        order_id = auth_link.get('order_id') if isinstance(auth_link.get('order_id'), str) else None
+                        short_url = auth_link.get('short_url') if isinstance(auth_link.get('short_url'), str) else None
                         if customer_id:
                             donation_data['razorpay_customer_id'] = customer_id
-                        if subscription.get('short_url'):
-                            donation_data['short_url'] = subscription.get('short_url')
+                        if short_url:
+                            donation_data['short_url'] = short_url
+                        donation_data['registration_link_id'] = reg_id
+                        donation_data['max_amount'] = str(max_amount_decimal)
                         request.session['donation_data'] = donation_data
                     except razorpay.errors.BadRequestError as exc:
-                        logger.warning("Razorpay rejected e-Mandate subscription creation: %s", exc)
+                        logger.warning("Razorpay rejected e-Mandate registration link creation: %s", exc)
                         return JsonResponse({
                             'success': False,
                             'error': f'Razorpay rejected the e-Mandate request: {exc}'
@@ -5802,22 +5759,34 @@ def donation_view(request):
                             'error': f'Razorpay service error while creating e-Mandate: {exc}'
                         }, status=502)
                     except Exception as exc:
-                        logger.exception("Unable to create Razorpay e-Mandate subscription: %s", exc)
+                        logger.exception("Unable to create Razorpay e-Mandate registration link: %s", exc)
                         return JsonResponse({
                             'success': False,
-                            'error': 'Unable to create the e-Mandate subscription. Please try again.'
+                            'error': 'Unable to create the e-Mandate registration link. Please try again.'
                         }, status=500)
 
-                    if donor_obj and isinstance(subscription, dict) and subscription.get('id'):
-                        DonationMandate.objects.update_or_create(
-                            subscription_id=subscription['id'],
+                    full_name_display = (
+                        donation_data.get('donor_name')
+                        or ' '.join(filter(None, [
+                            donation_data.get('first_name'),
+                            donation_data.get('middle_name'),
+                            donation_data.get('last_name'),
+                        ]))
+                    ).strip()
+                    if donor_obj:
+                        mandate_obj, _ = DonationMandate.objects.update_or_create(
+                            subscription_id=reg_id,
                             defaults={
                                 'donor': donor_obj,
                                 'scheme_name': scheme_name or 'SETUP e-ACH',
                                 'purpose_category': donation_data['purpose_category'],
-                                'plan_id': subscription.get('plan_id') or plan_id,
+                                'plan_id': None,
                                 'razorpay_customer_id': donation_data.get('razorpay_customer_id'),
+                                'registration_link_id': reg_id,
+                                'razorpay_order_id': order_id,
+                                'payment_method_type': 'emandate',
                                 'monthly_amount': Decimal(donation_data['donation_amount']),
+                                'max_amount': max_amount_decimal,
                                 'frequency': 'monthly',
                                 'duration_months': duration_months,
                                 'donation_day': donation_day,
@@ -5830,19 +5799,37 @@ def donation_view(request):
                                 'want_80g': bool(donation_data.get('want_80g')),
                                 'place_of_donation': place_of_donation,
                                 'authorization_status': 'pending',
-                                'status': subscription.get('status') or 'created',
-                                'remaining_count': int(subscription.get('remaining_count') or duration_months),
-                                'short_url': subscription.get('short_url') if isinstance(subscription.get('short_url'), str) else None,
+                                'status': 'authorization_pending',
+                                'remaining_count': duration_months,
+                                'short_url': short_url,
                                 'created_by': request.user if getattr(request, 'user', None) and request.user.is_authenticated else None,
                             },
                         )
 
-                    request.session['razorpay_subscription'] = subscription
+                    request.session['razorpay_auth_link'] = auth_link
+                    request.session.pop('razorpay_subscription', None)
+                    request.session['last_mandate_info'] = {
+                        'subscription_id': reg_id,
+                        'registration_link_id': reg_id,
+                        'monthly_amount': str(donation_data['donation_amount']),
+                        'max_amount': str(max_amount_decimal),
+                        'duration_months': duration_months,
+                        'donation_day': donation_day,
+                        'donor_name': full_name_display,
+                        'start_date': timezone.localtime(start_dt).strftime('%d %b %Y') if start_dt else '',
+                        'authorization_status': 'pending',
+                        'status': 'authorization_pending',
+                        'short_url': short_url or '',
+                    }
                     if _is_ajax(request):
                         return JsonResponse({
                             'success': True,
                             'is_subscription': True,
-                            'subscription': subscription,
+                            'is_auth_link': True,
+                            'registration_link_id': reg_id,
+                            'auth_link_url': short_url,
+                            'redirect_url': reverse('payment'),
+                            'auth_link': auth_link,
                             'key_id': key_id,
                             'is_mock': False,
                         })
@@ -5950,9 +5937,11 @@ def payment_view(request):
     donation_data = request.session.get('donation_data')
     order = request.session.get('razorpay_order')
     subscription = request.session.get('razorpay_subscription')
+    auth_link = request.session.get('razorpay_auth_link')
+    is_auth_link = bool(donation_data and donation_data.get('is_each') and auth_link)
     is_subscription = bool(donation_data and donation_data.get('is_each') and subscription)
 
-    if not donation_data or (not order and not is_subscription):
+    if not donation_data or (not order and not is_subscription and not is_auth_link):
         return redirect(reverse('donation_form'))
 
     first_name = donation_data.get('first_name', '')
@@ -5961,14 +5950,100 @@ def payment_view(request):
     donation_data['name'] = ' '.join(filter(None, [first_name, middle_name, last_name]))
 
     key_id, _ = _get_razorpay_credentials()
+    auth_link_url = (
+        auth_link.get('short_url')
+        if isinstance(auth_link, dict)
+        else donation_data.get('short_url')
+    )
+    reg_id = (
+        auth_link.get('id')
+        if isinstance(auth_link, dict)
+        else donation_data.get('registration_link_id')
+    )
     context = {
         'donation': donation_data,
         'order': json.dumps(order or {}),
         'subscription': json.dumps(subscription or {}),
+        'is_auth_link': is_auth_link,
+        'auth_link_url': auth_link_url or '',
+        'registration_link_id': reg_id or '',
+        'max_amount': donation_data.get('max_amount') or donation_data.get('donation_amount'),
         'is_subscription': is_subscription,
         'key_id': key_id or 'mock_key',
     }
     return render(request, 'ACHpayment.html', context)
+
+
+def payment_auth_callback(request):
+    """Callback endpoint for Razorpay e-Mandate Registration Auth Link redirects."""
+    from .ach_razorpay import sync_mandate_from_razorpay, verify_auth_link_callback_signature
+
+    params = request.GET.dict() if request.method == 'GET' else request.POST.dict()
+    inv_id = (
+        params.get('razorpay_invoice_id')
+        or params.get('payment_link_id')
+        or (request.session.get('razorpay_auth_link') or {}).get('id')
+        or ''
+    ).strip()
+    pay_id = (params.get('razorpay_payment_id') or '').strip()
+
+    mandate = None
+    if inv_id:
+        mandate = DonationMandate.objects.filter(
+            Q(registration_link_id=inv_id) | Q(subscription_id=inv_id)
+        ).first()
+
+    if not mandate:
+        return redirect('payment_failed')
+
+    key_id, key_secret = _get_razorpay_credentials()
+    if not key_id or not key_secret:
+        return redirect('payment_failed')
+
+    client = razorpay.Client(auth=(key_id, key_secret))
+    if params.get('razorpay_signature'):
+        if not verify_auth_link_callback_signature(client, params, key_secret):
+            logger.warning("Invalid Razorpay auth link callback signature for mandate %s", mandate.subscription_id)
+            return redirect('payment_failed')
+
+    if pay_id and not mandate.razorpay_payment_id:
+        mandate.razorpay_payment_id = pay_id
+        mandate.save(update_fields=['razorpay_payment_id', 'updated_at'])
+
+    try:
+        sync_mandate_from_razorpay(client, mandate)
+    except Exception as exc:
+        logger.warning("Could not sync auth link mandate %s on callback: %s", mandate.subscription_id, exc)
+
+    donor = mandate.donor
+    donor_name = ' '.join(filter(None, [donor.first_name, donor.middle_name, donor.last_name])).strip() if donor else ''
+    request.session['last_mandate_info'] = {
+        'subscription_id': mandate.subscription_id,
+        'registration_link_id': mandate.registration_link_id or mandate.subscription_id,
+        'monthly_amount': str(mandate.monthly_amount),
+        'max_amount': str(mandate.max_amount or mandate.monthly_amount),
+        'duration_months': mandate.duration_months,
+        'donation_day': mandate.donation_day,
+        'donor_name': (mandate.name_on_receipt or '').strip() or donor_name,
+        'start_date': timezone.localtime(mandate.start_at).strftime('%d %b %Y') if mandate.start_at else '',
+        'authorization_status': mandate.authorization_status,
+        'status': mandate.status,
+        'mandate_id': mandate.mandate_id or '',
+        'short_url': mandate.short_url or '',
+    }
+
+    if mandate.authorization_status == 'authenticated':
+        send_mandate_status_email(mandate, 'authorized', extra={'payment_id': mandate.razorpay_payment_id or '-'})
+
+    request.session.pop('donation_data', None)
+    request.session.pop('razorpay_auth_link', None)
+    request.session.pop('razorpay_subscription', None)
+    request.session.pop('razorpay_order', None)
+    request.session.pop('selected_scheme', None)
+
+    if mandate.authorization_status == 'failed' or mandate.status in ('failed', 'expired', 'cancelled'):
+        return redirect('payment_failed')
+    return redirect('payment_success')
 
 
 @require_POST
@@ -6010,49 +6085,53 @@ def payment_verify(request):
         paid_count = 0
         remaining_count = int(donation_data.get('duration') or 12)
 
-        if not is_mock and key_id and key_secret:
-            client = razorpay.Client(auth=(key_id, key_secret))
+        if is_mock or not key_id or not key_secret or (isinstance(sub_id, str) and sub_id.startswith('mock_')):
+            logger.error("Rejected mock/unconfigured subscription verification for sub_id=%s", sub_id)
+            return JsonResponse({
+                'success': False,
+                'error': 'Razorpay credentials are required to verify subscription authorization.',
+                'redirect_url': reverse('payment_failed'),
+            }, status=400 if is_mock else 503)
+
+        client = razorpay.Client(auth=(key_id, key_secret))
+        try:
+            params_dict = {
+                'razorpay_subscription_id': sub_id,
+                'razorpay_payment_id': razorpay_payment_id,
+                'razorpay_signature': razorpay_signature,
+            }
+            logger.info("Verifying Razorpay subscription signature...")
+            client.utility.verify_subscription_payment_signature(params_dict)
+            logger.info("Razorpay subscription signature verified successfully.")
+            fetched_sub = {}
+            fetched_pay = {}
             try:
-                params_dict = {
-                    'razorpay_subscription_id': sub_id,
-                    'razorpay_payment_id': razorpay_payment_id,
-                    'razorpay_signature': razorpay_signature,
-                }
-                logger.info("Verifying Razorpay subscription signature...")
-                client.utility.verify_subscription_payment_signature(params_dict)
-                logger.info("Razorpay subscription signature verified successfully.")
-                fetched_sub = {}
-                fetched_pay = {}
-                try:
-                    res_sub = client.subscription.fetch(sub_id)
-                    if isinstance(res_sub, dict):
-                        fetched_sub = res_sub
-                        sub_status = fetched_sub.get('status') or sub_status
-                        paid_count = int(fetched_sub.get('paid_count') or 0)
-                        remaining_count = int(fetched_sub.get('remaining_count') or remaining_count)
-                except Exception as fetch_err:
-                    logger.warning("Could not fetch updated Razorpay subscription %s: %s", sub_id, fetch_err)
-                try:
-                    if razorpay_payment_id:
-                        res_pay = client.payment.fetch(razorpay_payment_id)
-                        if isinstance(res_pay, dict):
-                            fetched_pay = res_pay
-                except Exception:
-                    fetched_pay = {}
+                res_sub = client.subscription.fetch(sub_id)
+                if isinstance(res_sub, dict):
+                    fetched_sub = res_sub
+                    sub_status = fetched_sub.get('status') or sub_status
+                    paid_count = int(fetched_sub['paid_count']) if fetched_sub.get('paid_count') is not None else 0
+                    remaining_count = int(fetched_sub['remaining_count']) if fetched_sub.get('remaining_count') is not None else remaining_count
+            except Exception as fetch_err:
+                logger.warning("Could not fetch updated Razorpay subscription %s: %s", sub_id, fetch_err)
+            try:
+                if razorpay_payment_id:
+                    res_pay = client.payment.fetch(razorpay_payment_id)
+                    if isinstance(res_pay, dict):
+                        fetched_pay = res_pay
             except Exception:
-                logger.error("Razorpay subscription signature verification failed! Traceback:\n%s", traceback.format_exc())
-                if sub_id:
-                    DonationMandate.objects.filter(subscription_id=sub_id).update(
-                        authorization_status='failed',
-                        status='failed',
-                        last_error_description='Razorpay subscription signature verification failed',
-                    )
-                request.session.pop('donation_data', None)
-                request.session.pop('razorpay_subscription', None)
-                return JsonResponse({'success': False, 'redirect_url': reverse('payment_failed')})
-        else:
-            logger.info("Using mock/local verification flow for subscription.")
-            razorpay_payment_id = razorpay_payment_id or f"mock_sub_pay_{uuid.uuid4().hex[:10]}"
+                fetched_pay = {}
+        except Exception:
+            logger.error("Razorpay subscription signature verification failed! Traceback:\n%s", traceback.format_exc())
+            if sub_id:
+                DonationMandate.objects.filter(subscription_id=sub_id).update(
+                    authorization_status='failed',
+                    status='failed',
+                    last_error_description='Razorpay subscription signature verification failed',
+                )
+            request.session.pop('donation_data', None)
+            request.session.pop('razorpay_subscription', None)
+            return JsonResponse({'success': False, 'redirect_url': reverse('payment_failed')})
 
         try:
             donor, email_norm, display_name = _find_or_create_donor_from_data(donation_data, logger)
@@ -6137,7 +6216,8 @@ def payment_verify(request):
                     'short_url': resolved_short_url,
                 },
             )
-            send_mandate_status_email(mandate, 'authorized', extra={'payment_id': razorpay_payment_id})
+            if mandate.authorization_status == 'authenticated':
+                send_mandate_status_email(mandate, 'authorized', extra={'payment_id': razorpay_payment_id})
             logger.info("DonationMandate saved successfully. Subscription ID: %s, Status: %s", mandate.subscription_id, mandate.status)
 
             request.session['last_mandate_info'] = {
@@ -6317,12 +6397,56 @@ def razorpay_webhook(request):
     sub_entity = (payload_data.get('subscription') or {}).get('entity') or {}
     pay_entity = (payload_data.get('payment') or {}).get('entity') or {}
     token_entity = (payload_data.get('token') or {}).get('entity') or {}
-    if not isinstance(sub_entity, dict) or not isinstance(pay_entity, dict) or not isinstance(token_entity, dict):
+    inv_entity = (payload_data.get('invoice') or {}).get('entity') or {}
+    if (
+        not isinstance(sub_entity, dict)
+        or not isinstance(pay_entity, dict)
+        or not isinstance(token_entity, dict)
+        or not isinstance(inv_entity, dict)
+    ):
         return JsonResponse({'error': 'Invalid webhook entity structure'}, status=400)
 
     header_event_id = (request.headers.get('X-Razorpay-Event-Id') or '').strip()
     pay_notes = pay_entity.get('notes') if isinstance(pay_entity.get('notes'), dict) else {}
-    sub_id = sub_entity.get('id') or pay_entity.get('subscription_id') or pay_notes.get('subscription_id')
+    inv_id_in_payload = inv_entity.get('id') or pay_entity.get('invoice_id')
+    order_id_in_payload = inv_entity.get('order_id') or pay_entity.get('order_id')
+
+    sub_id = (
+        sub_entity.get('id')
+        or pay_entity.get('subscription_id')
+        or inv_entity.get('subscription_id')
+        or pay_notes.get('subscription_id')
+        or pay_notes.get('registration_link_id')
+    )
+    if not sub_id and isinstance(inv_id_in_payload, str) and inv_id_in_payload:
+        matched_reg = (
+            DonationMandate.objects.filter(
+                Q(registration_link_id=inv_id_in_payload) | Q(subscription_id=inv_id_in_payload)
+            )
+            .values_list('subscription_id', flat=True)
+            .first()
+        )
+        if matched_reg:
+            sub_id = matched_reg
+    if not sub_id and isinstance(order_id_in_payload, str) and order_id_in_payload:
+        matched_ord = (
+            DonationMandate.objects.filter(razorpay_order_id=order_id_in_payload)
+            .values_list('subscription_id', flat=True)
+            .first()
+        )
+        if matched_ord:
+            sub_id = matched_ord
+    if not sub_id and pay_notes.get('mandate_db_id') and str(pay_notes.get('mandate_db_id')).isdigit():
+        matched_db = (
+            DonationMandate.objects.filter(id=int(pay_notes['mandate_db_id']))
+            .values_list('subscription_id', flat=True)
+            .first()
+        )
+        if matched_db:
+            sub_id = matched_db
+    if not sub_id and isinstance(token_entity.get('entity_id'), str) and token_entity.get('entity_id'):
+        tok_eid = token_entity['entity_id'].strip()
+        sub_id = tok_eid if tok_eid.startswith('sub_') else f"sub_{tok_eid}"
     if not sub_id and isinstance(pay_entity.get('invoice_id'), str) and pay_entity.get('invoice_id') and key_id and key_secret:
         try:
             inv_obj = client.invoice.fetch(pay_entity['invoice_id'])
@@ -6330,9 +6454,34 @@ def razorpay_webhook(request):
                 sub_id = inv_obj['subscription_id']
         except Exception as inv_err:
             webhook_logger.debug("Could not fetch invoice %s for subscription lookup: %s", pay_entity.get('invoice_id'), inv_err)
-    pay_id = pay_entity.get('id')
+
+    token_id_lookup = token_entity.get('id') or pay_entity.get('token_id')
+    if not sub_id and isinstance(token_id_lookup, str) and token_id_lookup:
+        matched_sub = DonationMandate.objects.filter(mandate_id=token_id_lookup).values_list('subscription_id', flat=True).first()
+        if matched_sub:
+            sub_id = matched_sub
+
+    customer_id_lookup = (
+        token_entity.get('customer_id')
+        or inv_entity.get('customer_id')
+        or pay_entity.get('customer_id')
+    )
+    if not sub_id and isinstance(customer_id_lookup, str) and customer_id_lookup:
+        matched_sub = (
+            DonationMandate.objects.filter(razorpay_customer_id=customer_id_lookup)
+            .exclude(status__in=['cancelled', 'completed', 'expired'])
+            .order_by('-created_at')
+            .values_list('subscription_id', flat=True)
+            .first()
+        )
+        if matched_sub:
+            sub_id = matched_sub
+    if not sub_id and event in ('invoice.paid', 'invoice.expired') and isinstance(inv_entity.get('id'), str) and inv_entity.get('id'):
+        sub_id = inv_entity['id']
+
+    pay_id = pay_entity.get('id') or inv_entity.get('payment_id')
     fallback_event_key = hashlib.sha256(
-        f"{event}:{sub_id or ''}:{pay_id or ''}:{raw_body}".encode('utf-8')
+        f"{event}:{sub_id or ''}:{pay_id or ''}:{token_entity.get('id') or ''}:{inv_entity.get('id') or ''}:{raw_body}".encode('utf-8')
     ).hexdigest()[:48]
     event_record_id = header_event_id or f"evt_{fallback_event_key}"
 
@@ -6340,7 +6489,7 @@ def razorpay_webhook(request):
         webhook_logger.info("Duplicate Razorpay webhook header event_id=%s skipped", header_event_id)
         return JsonResponse({'status': 'already_processed'})
 
-    is_payment_event = event in ('subscription.charged', 'payment.captured', 'payment.failed')
+    is_payment_event = event in ('subscription.charged', 'payment.captured', 'payment.authorized', 'payment.failed')
     if is_payment_event:
         if not pay_id:
             webhook_logger.warning("Webhook %s rejected: missing payment ID (sub=%s)", event, sub_id)
@@ -6360,7 +6509,11 @@ def razorpay_webhook(request):
         if amount_paise is not None:
             try:
                 amount_paise_num = int(amount_paise)
-                if amount_paise_num <= 0 or isinstance(amount_paise, bool):
+                is_zero_emandate_auth = (
+                    amount_paise_num == 0
+                    and (pay_entity.get('method') == 'emandate' or event in ('payment.authorized', 'payment.failed'))
+                )
+                if isinstance(amount_paise, bool) or amount_paise_num < 0 or (amount_paise_num == 0 and not is_zero_emandate_auth):
                     raise ValueError("Amount must be positive")
             except (TypeError, ValueError):
                 webhook_logger.warning("Webhook %s rejected: invalid payment amount %r (pay_id=%s)", event, amount_paise, pay_id)
@@ -6459,7 +6612,7 @@ def razorpay_webhook(request):
             mandate.remaining_count = int(sub_entity.get('remaining_count') or 0)
             update_fields.append('remaining_count')
 
-        extracted_customer = sub_entity.get('customer_id') or pay_entity.get('customer_id')
+        extracted_customer = sub_entity.get('customer_id') or inv_entity.get('customer_id') or pay_entity.get('customer_id') or token_entity.get('customer_id')
         if isinstance(extracted_customer, str) and extracted_customer and mandate.razorpay_customer_id != extracted_customer:
             mandate.razorpay_customer_id = extracted_customer
             update_fields.append('razorpay_customer_id')
@@ -6469,12 +6622,81 @@ def razorpay_webhook(request):
             mandate.mandate_id = extracted_token
             update_fields.append('mandate_id')
 
-        extracted_method = pay_entity.get('method') or sub_entity.get('payment_method')
+        extracted_method = pay_entity.get('method') or sub_entity.get('payment_method') or token_entity.get('method')
         if isinstance(extracted_method, str) and extracted_method and mandate.payment_method_type != extracted_method:
             mandate.payment_method_type = extracted_method
             update_fields.append('payment_method_type')
 
-        if event in ('subscription.charged', 'payment.captured'):
+        if pay_id and not mandate.razorpay_payment_id and (
+            (order_id_in_payload and order_id_in_payload == mandate.razorpay_order_id)
+            or event in ('invoice.paid', 'subscription.authenticated')
+        ):
+            mandate.razorpay_payment_id = pay_id
+            update_fields.append('razorpay_payment_id')
+
+        response_status = 'ok'
+        amount_paise_cap = pay_entity.get('amount')
+        expected_paise_cap = int((mandate.monthly_amount or Decimal('0')) * 100)
+        is_reg_order_payment = bool(
+            mandate.razorpay_order_id
+            and pay_entity.get('order_id') == mandate.razorpay_order_id
+        )
+        is_initial_verification_charge = (
+            event == 'payment.captured'
+            and (
+                is_reg_order_payment
+                or (
+                    not pay_entity.get('invoice_id')
+                    and mandate.paid_count == 0
+                    and amount_paise_cap is not None
+                    and int(amount_paise_cap) in (0, 100, 200, 500)
+                    and int(amount_paise_cap) != expected_paise_cap
+                )
+            )
+        )
+        if is_initial_verification_charge:
+            if is_reg_order_payment and mandate.registration_link_id:
+                tok_confirmed = bool(token_entity.get('recurring') is True)
+                if not tok_confirmed and mandate.mandate_id and mandate.razorpay_customer_id and key_id and key_secret:
+                    try:
+                        from .ach_razorpay import _apply_token_snapshot_to_mandate
+                        fetched_t = client.token.fetch(mandate.razorpay_customer_id, mandate.mandate_id)
+                        if _apply_token_snapshot_to_mandate(mandate, fetched_t):
+                            update_fields.extend(['authorization_status', 'status', 'mandate_id', 'payment_method_type', 'max_amount'])
+                        tok_confirmed = (mandate.authorization_status == 'authenticated')
+                    except Exception:
+                        pass
+                if tok_confirmed:
+                    if mandate.authorization_status != 'authenticated':
+                        mandate.authorization_status = 'authenticated'
+                        update_fields.append('authorization_status')
+                    if mandate.status in ('created', 'authorization_pending', 'pending', 'authenticated'):
+                        mandate.status = 'active'
+                        update_fields.append('status')
+                    mandate.last_error_code = None
+                    mandate.last_error_description = None
+                    update_fields.extend(['last_error_code', 'last_error_description'])
+                    notify_status_args = (mandate, 'authorized', {'payment_id': pay_id})
+                    response_status = 'authorization_verified'
+                else:
+                    if mandate.authorization_status != 'authenticated' and mandate.status != 'authorization_pending':
+                        mandate.status = 'authorization_pending'
+                        update_fields.append('status')
+                    response_status = 'pending_token'
+            else:
+                if mandate.authorization_status != 'authenticated':
+                    mandate.authorization_status = 'authenticated'
+                    update_fields.append('authorization_status')
+                if mandate.status in ('created', 'authorization_pending', 'pending'):
+                    mandate.status = 'authenticated'
+                    update_fields.append('status')
+                mandate.last_error_code = None
+                mandate.last_error_description = None
+                update_fields.extend(['last_error_code', 'last_error_description'])
+                notify_status_args = (mandate, 'authorized', {'payment_id': pay_id})
+                response_status = 'authorization_verified'
+
+        elif event in ('subscription.charged', 'payment.captured'):
             if Donation.objects.filter(transaction_id=pay_id).exists() or DonationMandateInstallment.objects.filter(
                 razorpay_payment_id=pay_id, status='captured'
             ).exists():
@@ -6482,8 +6704,8 @@ def razorpay_webhook(request):
                     mandate.save(update_fields=list(dict.fromkeys(update_fields)) + ['updated_at'])
                 return JsonResponse({'status': 'already_processed'})
 
-            amount_paise = pay_entity.get('amount')
-            expected_paise = int((mandate.monthly_amount or Decimal('0')) * 100)
+            amount_paise = amount_paise_cap
+            expected_paise = expected_paise_cap
             if amount_paise is not None and expected_paise > 0 and int(amount_paise) != expected_paise:
                 webhook_logger.warning(
                     "Webhook %s rejected: amount mismatch for sub=%s pay_id=%s (expected_paise=%s, got=%s)",
@@ -6648,6 +6870,112 @@ def razorpay_webhook(request):
             )
             notify_status_args = (mandate, 'failed', {'payment_id': pay_id, 'reason': err_desc})
 
+        elif event == 'payment.authorized':
+            auth_amount_paise = pay_entity.get('amount')
+            auth_amount = (
+                Decimal(str(auth_amount_paise)) / Decimal('100')
+                if auth_amount_paise is not None
+                else mandate.monthly_amount
+            )
+            if not DonationMandateInstallment.objects.filter(razorpay_payment_id=pay_id, status='captured').exists():
+                DonationMandateInstallment.objects.update_or_create(
+                    razorpay_payment_id=pay_id,
+                    defaults={
+                        'mandate': mandate,
+                        'subscription_id': mandate.subscription_id,
+                        'donor': mandate.donor,
+                        'installment_number': max(1, mandate.paid_count + 1),
+                        'razorpay_invoice_id': pay_entity.get('invoice_id') if isinstance(pay_entity.get('invoice_id'), str) else None,
+                        'amount': auth_amount,
+                        'currency': pay_entity.get('currency') or 'INR',
+                        'status': 'authorized',
+                        'payment_method': extracted_method if isinstance(extracted_method, str) else mandate.payment_method_type,
+                        'scheduled_debit_at': mandate.next_debit_at or mandate.start_at,
+                        'webhook_event_id': event_record_id,
+                    },
+                )
+            if pay_entity.get('method') == 'emandate' and mandate.authorization_status != 'authenticated':
+                mandate.authorization_status = 'pending'
+                update_fields.append('authorization_status')
+
+        elif event == 'invoice.paid':
+            inv_amount_paid = inv_entity.get('amount_paid')
+            is_reg_inv = bool(
+                (mandate.registration_link_id and inv_entity.get('id') == mandate.registration_link_id)
+                or inv_entity.get('type') == 'link'
+                or (inv_amount_paid is not None and int(inv_amount_paid) == 0)
+            )
+            if is_reg_inv:
+                tok_confirmed_now = False
+                if not mandate.mandate_id and pay_id and key_id and key_secret:
+                    try:
+                        fetched_p = client.payment.fetch(pay_id)
+                        if isinstance(fetched_p, dict):
+                            if isinstance(fetched_p.get('token_id'), str) and fetched_p.get('token_id'):
+                                mandate.mandate_id = fetched_p['token_id']
+                                update_fields.append('mandate_id')
+                            if isinstance(fetched_p.get('method'), str) and fetched_p.get('method'):
+                                mandate.payment_method_type = fetched_p['method']
+                                update_fields.append('payment_method_type')
+                    except Exception:
+                        pass
+                if mandate.mandate_id and mandate.razorpay_customer_id and key_id and key_secret:
+                    try:
+                        from .ach_razorpay import _apply_token_snapshot_to_mandate
+                        fetched_t = client.token.fetch(mandate.razorpay_customer_id, mandate.mandate_id)
+                        if _apply_token_snapshot_to_mandate(mandate, fetched_t):
+                            update_fields.extend(['authorization_status', 'status', 'mandate_id', 'payment_method_type', 'max_amount'])
+                        if mandate.authorization_status == 'authenticated':
+                            tok_confirmed_now = True
+                    except Exception:
+                        pass
+                if tok_confirmed_now:
+                    notify_status_args = (mandate, 'authorized', {'payment_id': pay_id or '-'})
+                elif mandate.authorization_status != 'authenticated' and mandate.status != 'authorization_pending':
+                    mandate.status = 'authorization_pending'
+                    update_fields.append('status')
+
+        elif event == 'invoice.expired':
+            if mandate.authorization_status != 'authenticated':
+                mandate.status = 'expired'
+                mandate.authorization_status = 'failed'
+                mandate.last_error_description = 'e-Mandate registration link expired before authorization'
+                update_fields.extend(['status', 'authorization_status', 'last_error_description'])
+                notify_status_args = (mandate, 'failed', {'reason': mandate.last_error_description})
+
+        elif event == 'token.confirmed':
+            from .ach_razorpay import _apply_token_snapshot_to_mandate
+            _apply_token_snapshot_to_mandate(mandate, token_entity)
+            if mandate.authorization_status != 'authenticated':
+                mandate.authorization_status = 'authenticated'
+            if mandate.status in ('created', 'authorization_pending', 'pending'):
+                mandate.status = 'active' if mandate.registration_link_id else 'authenticated'
+            mandate.last_error_code = None
+            mandate.last_error_description = None
+            update_fields.extend(['authorization_status', 'status', 'mandate_id', 'payment_method_type', 'max_amount', 'last_error_code', 'last_error_description'])
+            notify_status_args = (mandate, 'authorized', {'payment_id': token_entity.get('id') or '-'})
+
+        elif event == 'token.rejected':
+            tok_rec = token_entity.get('recurring_details') if isinstance(token_entity.get('recurring_details'), dict) else {}
+            tok_reason = str(
+                tok_rec.get('failure_reason')
+                or token_entity.get('error_description')
+                or 'Token registration was rejected by the bank or customer'
+            )
+            mandate.authorization_status = 'failed'
+            mandate.status = 'failed'
+            mandate.last_error_description = tok_reason
+            update_fields.extend(['authorization_status', 'status', 'last_error_description'])
+            notify_status_args = (mandate, 'failed', {'reason': tok_reason})
+
+        elif event == 'token.cancelled':
+            if mandate.status not in ('cancelled', 'completed'):
+                mandate.status = 'cancelled'
+                mandate.cancelled_at = timezone.now()
+                mandate.next_debit_at = None
+                update_fields.extend(['status', 'cancelled_at', 'next_debit_at'])
+                notify_status_args = (mandate, 'cancelled', {'reason': 'Recurring token cancelled'})
+
         elif event in ('subscription.halted', 'subscription.cancelled', 'subscription.paused', 'subscription.resumed'):
             kind = event.split('.', 1)[1]
             notify_status_args = (mandate, kind, {'reason': mandate.last_error_description or ''})
@@ -6687,11 +7015,20 @@ def razorpay_webhook(request):
         m_obj, m_kind, m_extra = notify_status_args
         send_mandate_status_email(m_obj, m_kind, extra=m_extra)
 
-    return JsonResponse({'status': 'ok'})
+    return JsonResponse({'status': response_status})
 
 
 def payment_success(request):
     mandate_info = request.session.pop('last_mandate_info', None)
+    if isinstance(mandate_info, dict) and mandate_info.get('subscription_id'):
+        m_obj = DonationMandate.objects.filter(subscription_id=mandate_info['subscription_id']).first()
+        if m_obj:
+            mandate_info['authorization_status'] = m_obj.authorization_status
+            mandate_info['status'] = m_obj.status
+            mandate_info['mandate_id'] = m_obj.mandate_id or ''
+            mandate_info['short_url'] = m_obj.short_url or mandate_info.get('short_url', '')
+            if m_obj.max_amount is not None:
+                mandate_info['max_amount'] = str(m_obj.max_amount)
     return render(request, 'ACHdonation.html', {
         'payment_result': 'success',
         'mandate_info': mandate_info,
