@@ -825,8 +825,9 @@ class SetupEachMandateTestCase(TestCase):
         self.assertIn("panStatusBadge\" class=\"pan-badge-mandatory\">Mandatory", html_each)
         self.assertIn("1 Year (12M)", html_each)
         self.assertIn("2 Years (24M)", html_each)
-        self.assertIn("5th of Month", html_each)
-        self.assertIn("15th of Month", html_each)
+        self.assertIn("10th of Month", html_each)
+        self.assertNotIn("5th of Month", html_each)
+        self.assertNotIn("15th of Month", html_each)
         self.assertIn("Donation Purpose / Category", html_each)
         self.assertIn("Donation Start Date", html_each)
         self.assertIn("Continue to Verify E-Mandate", html_each)
@@ -851,7 +852,7 @@ class SetupEachMandateTestCase(TestCase):
             "mobile_number": "9876543210",
             "email": "amit@example.com",
             "duration": "12",
-            "donation_day": "5",
+            "donation_day": "10",
         }
 
         for bad_amt in ("0", "-10", "500.50"):
@@ -872,6 +873,15 @@ class SetupEachMandateTestCase(TestCase):
         )
         self.assertEqual(resp_dur.status_code, 400)
         self.assertIn("duration", resp_dur.json()["errors"])
+
+        for bad_day in ("5", "15", "20"):
+            resp_day = self.client.post(
+                reverse("donation_form"),
+                {**base_payload, "donation_amount": "500", "donation_day": bad_day},
+                HTTP_X_REQUESTED_WITH="XMLHttpRequest",
+            )
+            self.assertEqual(resp_day.status_code, 400)
+            self.assertIn("donation_day", resp_day.json()["errors"])
 
     def test_each_subscription_plan_creation_verify_and_webhook(self):
         import hashlib
@@ -926,7 +936,7 @@ class SetupEachMandateTestCase(TestCase):
             "want_80g": "true",
             "donation_amount": "1000",
             "duration": "24",
-            "donation_day": "15",
+            "donation_day": "10",
             "reference": "Monthly Cow Seva",
         }
 
@@ -972,7 +982,7 @@ class SetupEachMandateTestCase(TestCase):
         self.assertEqual(mandate.mandate_id, "token_each_002")
         self.assertEqual(str(mandate.monthly_amount), "1000.00")
         self.assertEqual(mandate.duration_months, 24)
-        self.assertEqual(mandate.donation_day, 15)
+        self.assertEqual(mandate.donation_day, 10)
         self.assertEqual(Donation.objects.filter(donor=mandate.donor).count(), 0)
 
         # Success page displays verified mandate details

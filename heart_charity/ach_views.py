@@ -102,8 +102,8 @@ def ach_mandate_list(request):
         mandates_qs = mandates_qs.filter(Q(failed_count__gt=0) | Q(installments__status="failed")).distinct()
     elif payment_status_filter == "none":
         mandates_qs = mandates_qs.filter(paid_count=0, failed_count=0)
-    if day_filter in ("5", "15"):
-        mandates_qs = mandates_qs.filter(donation_day=int(day_filter))
+    if day_filter == "10":
+        mandates_qs = mandates_qs.filter(donation_day=10)
     if category_filter:
         mandates_qs = mandates_qs.filter(purpose_category__iexact=category_filter)
     if date_from:
@@ -274,7 +274,7 @@ def ach_mandate_create(request):
 
     donors = DonorVolunteer.objects.filter(is_deleted=False).order_by("first_name", "last_name")[:200]
     categories = _get_ach_purpose_categories()
-    default_start_dt = _compute_next_mandate_start(5)
+    default_start_dt = _compute_next_mandate_start(10)
     errors = {}
     form_data = {}
 
@@ -314,7 +314,7 @@ def ach_mandate_create(request):
         donation_data, errors = _validate_donation_post(post_copy, is_each=True)
         if not errors:
             duration_months = int(donation_data.get("duration") or 12)
-            donation_day = int(donation_data.get("donation_day") or 5)
+            donation_day = int(donation_data.get("donation_day") or 10)
             start_dt = donation_data.pop("start_at_dt", None) or _compute_next_mandate_start(donation_day)
             end_dt = _add_months_to_dt(start_dt, duration_months)
             amount_decimal = Decimal(str(donation_data["donation_amount"]))

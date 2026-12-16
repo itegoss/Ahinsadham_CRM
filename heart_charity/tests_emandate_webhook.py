@@ -122,7 +122,7 @@ class RazorpayEMandateIntegrationTests(TestCase):
                     "want_80g": "true",
                     "donation_amount": "500",
                     "duration": "12",
-                    "donation_day": "5",
+                    "donation_day": "10",
                     "reference": "Gauseva",
                 },
                 HTTP_X_REQUESTED_WITH="XMLHttpRequest",
@@ -409,7 +409,7 @@ class ACHRecurringFullSystemTests(TestCase):
                     "name_on_receipt": "Kiran Family Trust",
                     "donation_amount": "1",
                     "duration": "12",
-                    "donation_day": "15",
+                    "donation_day": "10",
                     "start_date": next_day,
                     "purpose_category": "Gaushala Seva",
                 },
@@ -446,7 +446,7 @@ class ACHRecurringFullSystemTests(TestCase):
                     "mobile_number": "9812345678",
                     "donation_amount": bad_amt,
                     "duration": "12",
-                    "donation_day": "5",
+                    "donation_day": "10",
                 },
                 HTTP_X_REQUESTED_WITH="XMLHttpRequest",
             )
@@ -464,7 +464,7 @@ class ACHRecurringFullSystemTests(TestCase):
                 "mobile_number": "9812345678",
                 "donation_amount": "5000",
                 "duration": "12",
-                "donation_day": "5",
+                "donation_day": "10",
                 "address_line_1": "12 MG Road",
                 "area": "Fort",
                 "city": "Mumbai",
@@ -646,7 +646,7 @@ class ACHRecurringFullSystemTests(TestCase):
                     "pan_number": self.donor.pan_number,
                     "donation_amount": "250",
                     "duration": "24",
-                    "donation_day": "5",
+                    "donation_day": "10",
                     "purpose_category": "Gaushala Seva",
                     "want_80g": "true",
                     "launch_checkout": "0",
@@ -679,7 +679,7 @@ class ACHRecurringFullSystemTests(TestCase):
             "mobile_number": "9876543210",
             "donation_amount": "500",
             "duration": "12",
-            "donation_day": "5",
+            "donation_day": "10",
         }
         # Mandatory fields checks: missing first_name/last_name, invalid email, invalid mobile, missing PAN (always mandatory for e-ACH), missing address when >= 5000, invalid aadhaar, invalid day
         invalid_cases = [
@@ -690,6 +690,8 @@ class ACHRecurringFullSystemTests(TestCase):
             ({**base, "pan_number": ""}, "pan_number"),
             ({**base, "donation_amount": "5000"}, "address_line_1"),
             ({**base, "aadhaar_number": "12345"}, "aadhaar_number"),
+            ({**base, "donation_day": "5"}, "donation_day"),
+            ({**base, "donation_day": "15"}, "donation_day"),
             ({**base, "donation_day": "20"}, "donation_day"),
             ({**base, "donation_amount": "abc"}, "donation_amount"),
         ]
@@ -747,7 +749,7 @@ class ACHRecurringFullSystemTests(TestCase):
             "mobile_number": "9811122233",
             "donation_amount": "1",
             "duration": "12",
-            "donation_day": "5",
+            "donation_day": "10",
         }
 
         # 1. Razorpay BadRequestError (e.g., if Rs 1 rejected by merchant config)
@@ -1080,7 +1082,7 @@ class ACHRecurringFullSystemTests(TestCase):
                     "pan_number": self.donor.pan_number,
                     "donation_amount": "500",
                     "duration": "12",
-                    "donation_day": "5",
+                    "donation_day": "10",
                 },
                 HTTP_X_REQUESTED_WITH="XMLHttpRequest",
             )
@@ -1106,7 +1108,7 @@ class ACHRecurringFullSystemTests(TestCase):
                         "pan_number": "ABCDE1234F",
                         "donation_amount": "500",
                         "duration": "12",
-                        "donation_day": "5",
+                        "donation_day": "10",
                     },
                     HTTP_X_REQUESTED_WITH="XMLHttpRequest",
                 )
@@ -1275,7 +1277,7 @@ class ACHRecurringFullSystemTests(TestCase):
                     "mobile_number": "09876-500001",
                     "email": "meera.jain@example.com",
                     "duration": "12",
-                    "donation_day": "5",
+                    "donation_day": "10",
                 },
             )
 

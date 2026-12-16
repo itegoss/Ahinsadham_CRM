@@ -5291,9 +5291,9 @@ def _validate_donation_post(post_data, is_each=False):
         else:
             cleaned_data['duration'] = int(duration_raw)
 
-        day_raw = str(post_data.get('donation_day') or '5').strip()
-        if day_raw not in ('5', '15'):
-            errors['donation_day'] = ['Please select a valid donation day (5th or 15th of Month).']
+        day_raw = str(post_data.get('donation_day') or '10').strip()
+        if day_raw != '10':
+            errors['donation_day'] = ['Please select a valid donation day (10th of Month).']
         else:
             cleaned_data['donation_day'] = int(day_raw)
 
@@ -5697,7 +5697,7 @@ def donation_view(request):
 
                 if is_each:
                     duration_months = int(donation_data.get('duration') or 12)
-                    donation_day = int(donation_data.get('donation_day') or 5)
+                    donation_day = int(donation_data.get('donation_day') or 10)
                     start_dt = donation_data.pop('start_at_dt', None) or _compute_next_mandate_start(donation_day)
                     end_dt = _add_months_to_dt(start_dt, duration_months)
                     start_at_ts = int(start_dt.timestamp())
@@ -5905,7 +5905,7 @@ def donation_view(request):
             selected_scheme = {'id': scheme_id, 'name': scheme_name, 'amount': amount, 'image': scheme_image}
             request.session['selected_scheme'] = selected_scheme
 
-    default_start_dt = _compute_next_mandate_start(int(form_data.get('donation_day') or 5))
+    default_start_dt = _compute_next_mandate_start(int(form_data.get('donation_day') or 10))
     context = {
         'form_data': form_data,
         'initial_amount': initial_amount,
@@ -6150,7 +6150,7 @@ def payment_verify(request):
 
             monthly_amount = Decimal(str(donation_data.get('donation_amount')))
             duration_months = int(donation_data.get('duration') or 12)
-            donation_day = int(donation_data.get('donation_day') or 5)
+            donation_day = int(donation_data.get('donation_day') or 10)
 
             start_at_dt = None
             start_at_iso = donation_data.get('start_at_iso')

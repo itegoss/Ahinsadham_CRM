@@ -1605,13 +1605,9 @@
                         <div class="col-md-4 mb-3">
                             <label class="form-label-top">Monthly Debit Day<span class="asterisk">*</span></label>
                             <div class="each-radio-group">
-                                <label class="each-radio-option" for="day5">
-                                    <input type="radio" id="day5" name="donation_day" value="5" {% if form_data.donation_day|default:'5' == '5' %}checked{% endif %} />
-                                    <span>5th of Month</span>
-                                </label>
-                                <label class="each-radio-option" for="day15">
-                                    <input type="radio" id="day15" name="donation_day" value="15" {% if form_data.donation_day == '15' %}checked{% endif %} />
-                                    <span>15th of Month</span>
+                                <label class="each-radio-option" for="day10">
+                                    <input type="radio" id="day10" name="donation_day" value="10" checked />
+                                    <span>10th of Month</span>
                                 </label>
                             </div>
                         </div>
@@ -1625,7 +1621,7 @@
                                     <div class="input-focus-highlight"></div>
                                 </div>
                                 <div class="helper-text" style="color: #64748b; font-size: 0.78rem; margin-top: 5px;">
-                                    Auto-set to upcoming 5th / 15th; you may choose a future start date.
+                                    Auto-set to upcoming 10th; you may choose a future start date.
                                 </div>
                                 <div class="invalid-feedback" id="start_date_error"><i class="fas fa-exclamation-circle"></i> <span></span></div>
                             </div>
@@ -1993,7 +1989,7 @@ function updateMonthlyTotalDisplay() {
 }
 
 function computeDefaultStartDateIso(dayVal) {
-    const dayNum = parseInt(dayVal, 10) || 5;
+    const dayNum = parseInt(dayVal, 10) || 10;
     const now = new Date();
     let candidate = new Date(now.getFullYear(), now.getMonth(), dayNum, 10, 0, 0);
     if (candidate.getTime() <= now.getTime() + 15 * 60 * 1000) {
@@ -2009,7 +2005,7 @@ function syncStartDatePreview(recalculateFromDay) {
     if (!IS_EACH_SCHEME) return;
     const startInput = document.getElementById('id_start_date');
     if (recalculateFromDay && startInput) {
-        const selectedDay = document.querySelector('input[name="donation_day"]:checked')?.value || '5';
+        const selectedDay = document.querySelector('input[name="donation_day"]:checked')?.value || '10';
         startInput.value = computeDefaultStartDateIso(selectedDay);
     }
     const val = startInput?.value || 'next selected cycle date';

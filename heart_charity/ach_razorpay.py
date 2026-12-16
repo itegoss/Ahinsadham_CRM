@@ -101,7 +101,7 @@ def create_emandate_registration_link(
     }
 
     duration_months = int(donation_data.get("duration") or 12)
-    donation_day = int(donation_data.get("donation_day") or 5)
+    donation_day = int(donation_data.get("donation_day") or 10)
     purpose_category = str(donation_data.get("purpose_category") or "Schemes")[:255]
     scheme_name = str(donation_data.get("scheme_name") or "SETUP e-ACH")[:255]
 
