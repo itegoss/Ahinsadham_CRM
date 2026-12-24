@@ -2070,9 +2070,10 @@ class WhatsAppReceiptDeliveryTests(TestCase):
 
         mock_deliver.return_value = {"success": True, "message_id": "wa_msg_danpeti_auto"}
 
-        from heart_charity.models import DonationBox, Employee
+        from heart_charity.models import DonationBox, Employee, OwnerDetail
 
-        box = DonationBox.objects.create(donation_id="DP_TEST_BOX", status="Active")
+        owner_det = OwnerDetail.objects.create(business_name="Test Store", first_name="Kantilal", last_name="Shah", contact_number="9825012345")
+        box = DonationBox.objects.create(donation_id="DP_TEST_BOX", status="Active", owner_detail=owner_det)
 
         emp = Employee.objects.create(
 

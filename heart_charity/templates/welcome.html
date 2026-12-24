@@ -4483,13 +4483,13 @@ table tbody tr.soft-deleted-row:hover td,
                     {% endif %}
                   </td>
                   <td>
-                    {% if box.box_owner %}
-                      {% if box.box_owner.business_name and box.box_owner.first_name %}
-                        {{ box.box_owner.business_name }} ({{ box.box_owner.first_name }} {{ box.box_owner.last_name }})
-                      {% elif box.box_owner.business_name %}
-                        {{ box.box_owner.business_name }}
+                    {% if box.owner_detail %}
+                      {% if box.owner_detail.business_name and box.owner_detail.first_name %}
+                        {{ box.owner_detail.business_name }} ({{ box.owner_detail.first_name }} {{ box.owner_detail.last_name }})
+                      {% elif box.owner_detail.business_name %}
+                        {{ box.owner_detail.business_name }}
                       {% else %}
-                        {{ box.box_owner.first_name }} {{ box.box_owner.last_name }}
+                        {{ box.owner_detail.first_name }} {{ box.owner_detail.last_name }}
                       {% endif %}
                     {% else %}
                       —

@@ -85,6 +85,7 @@ urlpatterns = [
     path('danpeti/payment-failure/', views.danpeti_payment_failure, name='danpeti_payment_failure'),
     path('danpeti/send-owner-otp/', views.danpeti_send_owner_otp, name='danpeti_send_owner_otp'),
     path('danpeti/verify-owner-otp/', views.danpeti_verify_owner_otp, name='danpeti_verify_owner_otp'),
+    path('danpeti/mapped-boxes/', views.search_mapped_donation_boxes, name='search_mapped_donation_boxes'),
     path('add_donation_payment/', views.add_donation_payment, name='add_donation_payment'),
     path('search_donation_payment/', views.search_donation_payment, name='search_donation_payment'),
     path('search_donation_box/', views.search_donation_box, name='search_donation_box'),

@@ -5,6 +5,9 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Daanpeti Donation</title>
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.0/font/bootstrap-icons.css">
+  <link href="https://cdn.jsdelivr.net/npm/select2@4.1.0-rc.0/dist/css/select2.min.css" rel="stylesheet" />
+  <script src="https://code.jquery.com/jquery-3.6.0.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/select2@4.1.0-rc.0/dist/js/select2.min.js"></script>
   <style>
     * {
         box-sizing: border-box;
@@ -246,6 +249,70 @@
         display: none;
     }
     .input-error {
+        border-color: #dc2626 !important;
+        background-color: #fff8f8 !important;
+    }
+
+    /* Searchable Dropdown (Select2) matching form inputs */
+    .select2-container {
+        width: 100% !important;
+    }
+    .select2-container--default .select2-selection--single {
+        height: 44px !important;
+        border: 1px solid #c2dec5 !important;
+        border-radius: 10px !important;
+        background-color: #ffffff !important;
+        padding: 0 34px 0 14px !important;
+        display: flex !important;
+        align-items: center !important;
+        transition: border-color 0.2s, box-shadow 0.2s;
+    }
+    .select2-container--default.select2-container--open .select2-selection--single,
+    .select2-container--default.select2-container--focus .select2-selection--single {
+        border-color: #166534 !important;
+        box-shadow: 0 0 0 3px rgba(22, 101, 52, 0.15) !important;
+        outline: none !important;
+    }
+    .select2-container--default .select2-selection--single .select2-selection__rendered {
+        color: #1f2937 !important;
+        font-size: 14.5px !important;
+        line-height: 42px !important;
+        padding-left: 0 !important;
+        padding-right: 18px !important;
+    }
+    .select2-container--default .select2-selection--single .select2-selection__placeholder {
+        color: #6b7280 !important;
+    }
+    .select2-container--default .select2-selection--single .select2-selection__arrow {
+        height: 42px !important;
+        right: 8px !important;
+    }
+    .select2-container--default .select2-selection--single .select2-selection__clear {
+        margin-right: 6px;
+        font-size: 16px;
+        color: #64748b;
+    }
+    .select2-dropdown {
+        border: 1px solid #a4d7ad !important;
+        border-radius: 10px !important;
+        box-shadow: 0 10px 25px rgba(18, 68, 38, 0.14) !important;
+        overflow: hidden !important;
+    }
+    .select2-container--default .select2-search--dropdown .select2-search__field {
+        border: 1px solid #c2dec5 !important;
+        border-radius: 8px !important;
+        padding: 8px 12px !important;
+        font-size: 14px !important;
+    }
+    .select2-container--default .select2-search--dropdown .select2-search__field:focus {
+        border-color: #166534 !important;
+        box-shadow: none !important;
+    }
+    .select2-container--default .select2-results__option--highlighted[aria-selected] {
+        background-color: #166534 !important;
+        color: #ffffff !important;
+    }
+    select.input-error + .select2-container .select2-selection--single {
         border-color: #dc2626 !important;
         background-color: #fff8f8 !important;
     }
@@ -741,13 +808,16 @@
           <div class="form-group">
               <label for="donationBoxSelect">Donation Box <span class="req-star">*</span></label>
               <select name="donation_box" id="donationBoxSelect" class="form-select">
-                  <option value="">-- Select Donation Box --</option>
+                  <option value="">-- Search &amp; Select Donation Box --</option>
                   {% for box in donation_boxes %}
                       <option value="{{ box.id }}" {% if selected_box_id == box.id or form_data.donation_box == box.id|stringformat:'s' %}selected{% endif %}>
                           {% if box.owner_display_name %}{{ box.owner_display_name }}{% elif box.box_owner %}{{ box.box_owner }}{% else %}Donation Box{% endif %} (ID: {{ box.donation_id }})
                       </option>
                   {% endfor %}
               </select>
+              <div class="helper-text">
+                  <i class="bi bi-search"></i> Search by Box ID (e.g. DP_4849) or Box Owner name. Only boxes with a mapped Daanpeti Donor are shown.
+              </div>
               <div class="field-error" id="donationBoxError">Please select a Donation Box</div>
           </div>
           {% endif %}
@@ -1049,6 +1119,9 @@ function updateContributorTypeUI(isUserSwitch = false) {
         // Auto-select first box and payment mode so backend gets valid values
         if (boxSelect && !boxSelect.value && boxSelect.options && boxSelect.options.length > 1) {
             boxSelect.selectedIndex = 1;
+            if (window.jQuery && $.fn.select2 && $(boxSelect).data("select2")) {
+                $(boxSelect).trigger("change.select2");
+            }
         }
         if (paymentSelect && !paymentSelect.value && paymentSelect.options && paymentSelect.options.length > 1) {
             paymentSelect.selectedIndex = 1;
@@ -1140,6 +1213,72 @@ function autoFillFromSelectedBox() {
 }
 
 boxSelect.addEventListener("change", autoFillFromSelectedBox);
+
+// Initialize searchable Select2 dropdown on Donation Box (handles large box volume + mapped owners only)
+if (window.jQuery && $.fn.select2 && boxSelect && boxSelect.tagName === "SELECT") {
+    const $boxSelect = $(boxSelect);
+    $boxSelect.select2({
+        placeholder: "-- Search & Select Donation Box --",
+        allowClear: true,
+        width: "100%",
+        minimumInputLength: 0,
+        ajax: {
+            url: "{% url 'search_mapped_donation_boxes' %}",
+            dataType: "json",
+            delay: 250,
+            data: function (params) {
+                return {
+                    q: params.term || "",
+                    page: params.page || 1
+                };
+            },
+            processResults: function (data, params) {
+                params.page = params.page || 1;
+                (data.results || []).forEach(function (item) {
+                    if (item.owner_info) {
+                        const existingIdx = boxOwnerData.findIndex(x => x.box_id === item.owner_info.box_id);
+                        if (existingIdx >= 0) {
+                            boxOwnerData[existingIdx] = item.owner_info;
+                        } else {
+                            boxOwnerData.push(item.owner_info);
+                        }
+                    }
+                });
+                return {
+                    results: data.results || [],
+                    pagination: data.pagination || { more: false }
+                };
+            },
+            cache: true
+        }
+    });
+
+    $boxSelect.on("select2:open", function () {
+        const searchField = document.querySelector(".select2-container--open .select2-search__field");
+        if (searchField) {
+            searchField.focus();
+        }
+    });
+
+    $boxSelect.on("select2:select", function (e) {
+        const selectedData = e.params && e.params.data ? e.params.data : null;
+        if (selectedData && selectedData.owner_info) {
+            const existingIdx = boxOwnerData.findIndex(x => x.box_id === selectedData.owner_info.box_id);
+            if (existingIdx >= 0) {
+                boxOwnerData[existingIdx] = selectedData.owner_info;
+            } else {
+                boxOwnerData.push(selectedData.owner_info);
+            }
+        }
+        hideError("donationBoxError", boxSelect);
+        autoFillFromSelectedBox();
+    });
+
+    $boxSelect.on("select2:clear", function () {
+        hideError("donationBoxError", boxSelect);
+        autoFillFromSelectedBox();
+    });
+}
 
 // Clear auto-fill flag if user edits fields manually
 [donorFirstName, donorMiddleName, donorLastName, ownerFirstName, ownerMiddleName, ownerLastName, mobileInput, panInput].forEach(input => {

@@ -3158,6 +3158,98 @@ def _resolve_danpeti_opened_by(opened_by_id):
     return None, dv
 
 
+def _mapped_active_donation_boxes_qs():
+    """Return active DonationBoxes that have an active mapped Box Owner (OwnerDetail)."""
+    return DonationBox.objects.filter(
+        is_deleted=False,
+        status="Active",
+        owner_detail__isnull=False,
+        owner_detail__is_deleted=False,
+    ).select_related("owner_detail").order_by("donation_id")
+
+
+def _serialize_mapped_box_owner(box):
+    """Build owner autofill dictionary for a DonationBox using its mapped OwnerDetail (or DonorVolunteer fallback)."""
+    if not box:
+        return None
+    od = getattr(box, "owner_detail", None)
+    if od and not od.is_deleted:
+        address = ", ".join(filter(None, [
+            od.address_line_1,
+            od.address_line_2,
+            od.area,
+            od.city,
+            od.state,
+            od.postal_code,
+        ]))
+        return {
+            "box_id": box.id,
+            "owner_id": od.id,
+            "owner_name": str(od),
+            "first_name": od.first_name or "",
+            "middle_name": od.middle_name or "",
+            "last_name": od.last_name or "",
+            "mobile_number": od.whatsapp_number or od.contact_number or "",
+            "pan_number": od.pan_number or "",
+            "address": address,
+        }
+    dv = DonorVolunteer.objects.filter(donor_box=box, is_deleted=False).first()
+    if dv:
+        address = ", ".join(filter(None, [dv.address, dv.city, dv.state, dv.postal_code]))
+        return {
+            "box_id": box.id,
+            "owner_id": dv.id,
+            "owner_name": f"{dv.first_name or ''} {dv.last_name or ''}".strip(),
+            "first_name": dv.first_name or "",
+            "middle_name": dv.middle_name or "",
+            "last_name": dv.last_name or "",
+            "mobile_number": dv.whatsapp_number or dv.contact_number or "",
+            "pan_number": dv.pan_number or "",
+            "address": address,
+        }
+    return None
+
+
+def search_mapped_donation_boxes(request):
+    """Paginated Select2 search endpoint returning only Active boxes mapped to an OwnerDetail."""
+    from django.core.paginator import Paginator
+
+    q = (request.GET.get("q") or "").strip()
+    try:
+        page_num = max(1, int(request.GET.get("page") or 1))
+    except (TypeError, ValueError):
+        page_num = 1
+
+    qs = _mapped_active_donation_boxes_qs()
+    if q:
+        qs = qs.filter(
+            Q(donation_id__icontains=q)
+            | Q(owner_detail__business_name__icontains=q)
+            | Q(owner_detail__first_name__icontains=q)
+            | Q(owner_detail__middle_name__icontains=q)
+            | Q(owner_detail__last_name__icontains=q)
+            | Q(owner_detail__contact_number__icontains=q)
+            | Q(owner_detail__whatsapp_number__icontains=q)
+        )
+
+    paginator = Paginator(qs, 30)
+    page_obj = paginator.get_page(page_num)
+
+    results = []
+    for box in page_obj.object_list:
+        owner_display = box.owner_display_name or box.box_owner or "Donation Box"
+        results.append({
+            "id": box.id,
+            "text": f"{owner_display} (ID: {box.donation_id})",
+            "owner_info": _serialize_mapped_box_owner(box),
+        })
+
+    return JsonResponse({
+        "results": results,
+        "pagination": {"more": page_obj.has_next()},
+    })
+
+
 def add_donation_payment(request, box_id=None):
     import re
     from decimal import Decimal, InvalidOperation
@@ -3190,7 +3282,7 @@ def add_donation_payment(request, box_id=None):
     else:
         selected_donation_box_id = request.session.get("selected_donation_box_id")
         if selected_donation_box_id:
-            current_box = DonationBox.objects.filter(id=selected_donation_box_id, is_deleted=False, status="Active").first()
+            current_box = _mapped_active_donation_boxes_qs().filter(id=selected_donation_box_id).first()
 
     payment_type = LookupType.objects.filter(
         Q(type_name__iexact="payment_mode") | Q(type_name__iexact="Payment Method"),
@@ -3202,87 +3294,65 @@ def add_donation_payment(request, box_id=None):
         is_deleted=False
     ) if payment_type else Lookup.objects.none()
 
-    donation_boxes = DonationBox.objects.filter(
-        is_deleted=False,
-        status="Active"
-    ).distinct()
+    mapped_boxes_qs = _mapped_active_donation_boxes_qs()
+    donation_boxes = list(mapped_boxes_qs[:50])
 
     donor_volunteers = Employee.objects.filter(
         is_deleted=False
     ).only('id', 'first_name', 'last_name', 'contact_number', 'whatsapp_number')
 
     box_owner_map = []
+    seen_box_ids = set()
+    for ob in donation_boxes:
+        serialized = _serialize_mapped_box_owner(ob)
+        if serialized:
+            box_owner_map.append(serialized)
+            seen_box_ids.add(ob.id)
 
-    owners = DonorVolunteer.objects.filter(
-        is_deleted=False,
-        donor_box__isnull=False
-    ).select_related('donor_box').only(
-        'id', 'first_name', 'middle_name', 'last_name',
-        'contact_number', 'whatsapp_number', 'pan_number',
-        'address', 'city', 'state', 'postal_code', 'donor_box__id'
-    )
-
-    for owner in owners:
-        address = ", ".join(filter(None, [
-            owner.address,
-            owner.city,
-            owner.state,
-            owner.postal_code
-        ]))
-
-        box_owner_map.append({
-            "box_id": owner.donor_box.id,
-            "owner_id": owner.id,
-            "owner_name": f"{owner.first_name or ''} {owner.last_name or ''}".strip(),
-            "first_name": owner.first_name or "",
-            "middle_name": owner.middle_name or "",
-            "last_name": owner.last_name or "",
-            "mobile_number": owner.whatsapp_number or owner.contact_number or "",
-            "pan_number": owner.pan_number or "",
-            "address": address,
-        })
-
-    # Include OwnerDetail mappings for donation boxes
-    for ob in DonationBox.objects.filter(is_deleted=False, owner_detail__isnull=False).select_related('owner_detail'):
-        if not any(item["box_id"] == ob.id for item in box_owner_map):
-            od = ob.owner_detail
-            address = ", ".join(filter(None, [od.address_line_1, od.address_line_2, od.area, od.city, od.state, od.postal_code]))
-            box_owner_map.append({
-                "box_id": ob.id,
-                "owner_id": od.id,
-                "owner_name": str(od),
-                "first_name": od.first_name or "",
-                "middle_name": od.middle_name or "",
-                "last_name": od.last_name or "",
-                "mobile_number": od.whatsapp_number or od.contact_number or "",
-                "pan_number": od.pan_number or "",
-                "address": address,
-            })
-
-    # If current_box is known and not in box_owner_map, add it for client autofill
-    if current_box and not any(item["box_id"] == current_box.id for item in box_owner_map):
-        owner_name = current_box.owner_display_name or current_box.box_owner or ""
-        box_owner_map.append({
-            "box_id": current_box.id,
-            "owner_id": current_box.owner_detail_id,
-            "owner_name": owner_name,
-            "first_name": (current_box.owner_detail.first_name if current_box.owner_detail else owner_name),
-            "middle_name": (current_box.owner_detail.middle_name if current_box.owner_detail else ""),
-            "last_name": (current_box.owner_detail.last_name if current_box.owner_detail else ""),
-            "mobile_number": (current_box.owner_detail.whatsapp_number or current_box.owner_detail.contact_number) if current_box.owner_detail else "",
-            "pan_number": (current_box.owner_detail.pan_number if current_box.owner_detail else ""),
-            "address": "",
-        })
+    if current_box and current_box.id not in seen_box_ids:
+        serialized = _serialize_mapped_box_owner(current_box)
+        if not serialized:
+            owner_name = current_box.owner_display_name or current_box.box_owner or ""
+            serialized = {
+                "box_id": current_box.id,
+                "owner_id": current_box.owner_detail_id,
+                "owner_name": owner_name,
+                "first_name": owner_name,
+                "middle_name": "",
+                "last_name": "",
+                "mobile_number": "",
+                "pan_number": "",
+                "address": "",
+            }
+        box_owner_map.append(serialized)
+        seen_box_ids.add(current_box.id)
 
     selected_donation_box_id = current_box.id if current_box else request.session.get("selected_donation_box_id")
 
     def _render_form(form_data):
+        boxes_for_render = list(donation_boxes)
+        map_for_render = list(box_owner_map)
+        render_seen_ids = set(seen_box_ids)
+
+        posted_box_raw = (form_data or {}).get("donation_box")
+        if posted_box_raw and str(posted_box_raw).isdigit():
+            posted_box_id = int(posted_box_raw)
+            if not any(b.id == posted_box_id for b in boxes_for_render):
+                extra_box = mapped_boxes_qs.filter(id=posted_box_id).first()
+                if extra_box:
+                    boxes_for_render.insert(0, extra_box)
+                    if extra_box.id not in render_seen_ids:
+                        extra_serialized = _serialize_mapped_box_owner(extra_box)
+                        if extra_serialized:
+                            map_for_render.append(extra_serialized)
+                            render_seen_ids.add(extra_box.id)
+
         ctx = {
             "current_box": current_box,
-            "donation_boxes": donation_boxes,
+            "donation_boxes": boxes_for_render,
             "payment_modes": payment_modes,
             "donor_volunteers": donor_volunteers,
-            "box_owner_map": json.dumps(box_owner_map, cls=DjangoJSONEncoder),
+            "box_owner_map": json.dumps(map_for_render, cls=DjangoJSONEncoder),
             "current_time": timezone.localtime(timezone.now()),
             "RAZORPAY_KEY_ID": settings.RAZORPAY_KEY_ID,
             "form_data": form_data,
@@ -3392,7 +3462,10 @@ def add_donation_payment(request, box_id=None):
             donation_box = current_box
         else:
             if not donation_box_id and donor_type == "Donor":
-                donation_box = DonationBox.objects.filter(status="Active", is_deleted=False).first()
+                donation_box = (
+                    _mapped_active_donation_boxes_qs().first()
+                    or DonationBox.objects.filter(status="Active", is_deleted=False).first()
+                )
             elif not donation_box_id:
                 messages.error(request, "Please select a Donation Box.")
                 return _render_form(form_data)
@@ -3401,6 +3474,10 @@ def add_donation_payment(request, box_id=None):
 
         if not donation_box or donation_box.status != "Active":
             messages.error(request, f"Donation Box ({donation_box.donation_id if donation_box else ''}) is inactive or not found.")
+            return _render_form(form_data)
+
+        if donor_type == "Danpeti Owner" and (not donation_box.owner_detail or donation_box.owner_detail.is_deleted):
+            messages.error(request, f"Donation Box ({donation_box.donation_id}) does not have a mapped Box Owner (Daanpeti Donor).")
             return _render_form(form_data)
 
         # 7. Payment Mode
@@ -3919,6 +3996,9 @@ def danpeti_verify_owner_otp(request):
 
         if not donation_box or donation_box.status != "Active":
             return JsonResponse({"success": False, "error": "Selected donation box is inactive or not found."}, status=400)
+
+        if not donation_box.owner_detail or donation_box.owner_detail.is_deleted:
+            return JsonResponse({"success": False, "error": "Selected donation box does not have a mapped Box Owner (Daanpeti Donor)."}, status=400)
 
         payment_mode = Lookup.objects.filter(id=payment_mode_id, is_deleted=False).first() if payment_mode_id else None
         if not payment_mode:

@@ -98,7 +98,7 @@ else:
  DATABASES = {
     'default': {
         'ENGINE': 'django.db.backends.postgresql',
-        'NAME': 'Ahinsadhamm',
+        'NAME': 'ahinsa',
         'USER': 'postgres',
         'PASSWORD': 'admin',
         'HOST': '127.0.0.1',

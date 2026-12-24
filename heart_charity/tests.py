@@ -1074,11 +1074,27 @@ class DanpetiReceiptChequeAndCollectorTests(TestCase):
             contact_number="9820022222",
             is_deleted=False,
         )
+        self.box_owner_detail = OwnerDetail.objects.create(
+            business_name="Seva Kendra Store",
+            first_name="Suresh",
+            last_name="Shah",
+            contact_number="9820022222",
+            created_by=self.user,
+            updated_by=self.user,
+        )
         self.box = DonationBox.objects.create(
             donation_id="DB-REC-001",
             status="Active",
             collector=self.box_collector_emp,
+            owner_detail=self.box_owner_detail,
             box_owner="Suresh Shah",
+        )
+        self.unmapped_box = DonationBox.objects.create(
+            donation_id="DB-UNMAP-002",
+            status="Active",
+            collector=self.box_collector_emp,
+            owner_detail=None,
+            box_owner="Unmapped Collector",
         )
 
     def test_add_donation_payment_form_has_single_transaction_id_input(self):
@@ -1087,6 +1103,71 @@ class DanpetiReceiptChequeAndCollectorTests(TestCase):
         self.assertEqual(resp.status_code, 200)
         html = resp.content.decode("utf-8")
         self.assertEqual(html.count('name="transaction_id"'), 1)
+
+    def test_only_mapped_boxes_shown_in_dropdown_and_search_endpoint(self):
+        deleted_owner = OwnerDetail.objects.create(
+            business_name="Deleted Owner Shop",
+            first_name="Old",
+            last_name="Owner",
+            is_deleted=True,
+        )
+        deleted_owner_box = DonationBox.objects.create(
+            donation_id="DB-DEL-003",
+            status="Active",
+            collector=self.box_collector_emp,
+            owner_detail=deleted_owner,
+        )
+        inactive_mapped_box = DonationBox.objects.create(
+            donation_id="DB-INACT-004",
+            status="Inactive",
+            collector=self.box_collector_emp,
+            owner_detail=self.box_owner_detail,
+        )
+
+        self.client.force_login(self.user)
+        resp = self.client.get(reverse("add_donation_payment"))
+        self.assertEqual(resp.status_code, 200)
+        html = resp.content.decode("utf-8")
+
+        # Mapped Active box must appear; unmapped / deleted-owner / inactive boxes must NOT appear
+        self.assertIn("DB-REC-001", html)
+        self.assertIn("Seva Kendra Store", html)
+        self.assertNotIn("DB-UNMAP-002", html)
+        self.assertNotIn("DB-DEL-003", html)
+        self.assertNotIn("DB-INACT-004", html)
+
+        # Select2 search endpoint returns mapped active boxes & searches by box ID or owner name
+        search_all = self.client.get(reverse("search_mapped_donation_boxes"))
+        self.assertEqual(search_all.status_code, 200)
+        all_ids = [item["id"] for item in search_all.json()["results"]]
+        self.assertIn(self.box.id, all_ids)
+        self.assertNotIn(self.unmapped_box.id, all_ids)
+        self.assertNotIn(deleted_owner_box.id, all_ids)
+        self.assertNotIn(inactive_mapped_box.id, all_ids)
+
+        search_by_owner = self.client.get(reverse("search_mapped_donation_boxes"), {"q": "Seva Kendra"})
+        self.assertEqual(search_by_owner.status_code, 200)
+        results = search_by_owner.json()["results"]
+        self.assertEqual(len(results), 1)
+        self.assertEqual(results[0]["id"], self.box.id)
+        self.assertEqual(results[0]["owner_info"]["first_name"], "Suresh")
+
+        # Submitting unmapped box in Donor Box Owner mode is rejected
+        unmapped_post = self.client.post(
+            reverse("add_donation_payment"),
+            data={
+                "donor_type": "Daanpeti Donor",
+                "first_name": "Nitin",
+                "last_name": "Desai",
+                "mobile_number": "9811122233",
+                "amount": "500",
+                "donation_box": str(self.unmapped_box.id),
+                "opened_by": str(self.opened_emp.id),
+                "payment_mode": str(self.cheque_mode.id),
+            },
+        )
+        self.assertEqual(unmapped_post.status_code, 200)
+        self.assertIn("does not have a mapped Box Owner", unmapped_post.content.decode("utf-8"))
 
     def test_otp_flow_saves_cheque_no_and_employee_collector_on_receipt(self):
         from unittest.mock import patch
