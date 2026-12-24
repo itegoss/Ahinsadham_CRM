@@ -85,15 +85,22 @@ def ach_mandate_list(request):
     date_to = (request.GET.get("date_to") or "").strip()
 
     if q:
-        mandates_qs = mandates_qs.filter(
+        q_filter = (
             Q(subscription_id__icontains=q)
+            | Q(registration_link_id__icontains=q)
             | Q(mandate_id__icontains=q)
             | Q(razorpay_customer_id__icontains=q)
+            | Q(razorpay_order_id__icontains=q)
+            | Q(razorpay_payment_id__icontains=q)
             | Q(donor__first_name__icontains=q)
             | Q(donor__last_name__icontains=q)
             | Q(donor__contact_number__icontains=q)
             | Q(donor__email__icontains=q)
         )
+        q_digits = q.lstrip("#")
+        if q_digits.isdigit():
+            q_filter = q_filter | Q(id=int(q_digits)) | Q(donor__id=int(q_digits))
+        mandates_qs = mandates_qs.filter(q_filter)
     if status_filter:
         mandates_qs = mandates_qs.filter(status=status_filter)
     if payment_status_filter == "captured":

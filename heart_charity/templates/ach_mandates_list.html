@@ -16,6 +16,11 @@
     .kpi-label { font-size: 0.78rem; text-transform: uppercase; letter-spacing: 0.04em; color: #64748b; font-weight: 600; }
     .kpi-value { font-size: 1.55rem; font-weight: 700; color: #064e3b; margin-top: 4px; }
     .table-card { background: #fff; border: 1px solid #e2e8f0; border-radius: 12px; overflow: hidden; box-shadow: 0 1px 3px rgba(15,23,42,0.04); }
+    .mandates-table thead th { white-space: nowrap; font-size: 0.76rem; font-weight: 700; color: #334155; padding: 12px 14px; vertical-align: middle; border-bottom-color: #e2e8f0; }
+    .mandates-table tbody td { padding: 12px 14px; vertical-align: middle; }
+    .id-stack { display: flex; flex-direction: column; gap: 2px; white-space: nowrap; }
+    .id-kv { display: flex; align-items: baseline; gap: 6px; font-size: 0.78rem; line-height: 1.35; }
+    .id-kv-label { color: #64748b; min-width: 60px; font-weight: 500; }
     .status-badge { font-size: 0.75rem; font-weight: 600; padding: 4px 10px; border-radius: 999px; display: inline-block; text-transform: capitalize; }
     .status-active { background: #dcfce7; color: #166534; }
     .status-authenticated { background: #dbeafe; color: #1e40af; }
@@ -147,15 +152,16 @@
     <!-- Mandates Table -->
     <div class="table-card">
       <div class="table-responsive">
-        <table class="table table-hover align-middle mb-0">
+        <table class="table table-hover align-middle mb-0 mandates-table">
           <thead class="table-light">
             <tr>
+              <th>ID</th>
               <th>Donor</th>
-              <th>Subscription / Mandate ID</th>
+              <th>Subscription / Mandate IDs</th>
               <th>Monthly Amount</th>
               <th>Cycle</th>
               <th>Start / End / Next Debit</th>
-              <th>Installments (Tot / Paid / Fail / Rem)</th>
+              <th class="text-center">Installments<div class="fw-normal text-muted" style="font-size: 0.68rem;">Tot / Paid / Fail / Rem</div></th>
               <th>Auth / Sub Status</th>
               <th class="text-end">Action</th>
             </tr>
@@ -163,38 +169,64 @@
           <tbody>
             {% for m in page_obj %}
             <tr>
-              <td>
-                <div class="fw-semibold">{{ m.donor.first_name }} {{ m.donor.last_name }}</div>
-                <div class="small text-muted">{{ m.donor.contact_number }}{% if m.donor.email %} · {{ m.donor.email }}{% endif %}</div>
+              <td class="text-nowrap">
+                <div class="font-monospace fw-bold text-dark">#{{ m.id }}</div>
+                <div class="small text-muted">{{ m.created_at|date:"d M Y" }}</div>
+              </td>
+              <td style="min-width: 220px;">
+                <div class="d-flex align-items-center flex-wrap gap-1 fw-semibold">
+                  <span>{{ m.donor.first_name }} {{ m.donor.last_name }}</span>
+                  <span class="badge bg-light text-secondary border font-monospace" style="font-size: 0.72rem;">Donor #{{ m.donor.id }}</span>
+                </div>
+                <div class="small text-muted text-nowrap mt-1">{{ m.donor.contact_number }}{% if m.donor.email %} · {{ m.donor.email }}{% endif %}</div>
               </td>
               <td>
-                <div class="font-monospace small fw-semibold">{{ m.subscription_id }}</div>
-                {% if m.mandate_id %}<div class="font-monospace small text-muted">Mandate: {{ m.mandate_id }}</div>{% endif %}
-                {% if m.payment_method_type %}<span class="badge bg-light text-dark border">{{ m.payment_method_type|upper }}</span>{% endif %}
+                <div class="id-stack">
+                  <div class="font-monospace small fw-semibold text-dark">{{ m.subscription_id }}</div>
+                  {% if m.registration_link_id and m.registration_link_id != m.subscription_id %}
+                    <div class="id-kv text-muted"><span class="id-kv-label">Reg Link:</span><span class="font-monospace">{{ m.registration_link_id }}</span></div>
+                  {% endif %}
+                  {% if m.mandate_id %}
+                    <div class="id-kv text-muted"><span class="id-kv-label">Mandate:</span><span class="font-monospace">{{ m.mandate_id }}</span></div>
+                  {% endif %}
+                  {% if m.razorpay_customer_id %}
+                    <div class="id-kv text-muted"><span class="id-kv-label">Customer:</span><span class="font-monospace">{{ m.razorpay_customer_id }}</span></div>
+                  {% endif %}
+                  {% if m.razorpay_order_id %}
+                    <div class="id-kv text-muted"><span class="id-kv-label">Order:</span><span class="font-monospace">{{ m.razorpay_order_id }}</span></div>
+                  {% endif %}
+                  {% if m.razorpay_payment_id %}
+                    <div class="id-kv text-muted"><span class="id-kv-label">Payment:</span><span class="font-monospace">{{ m.razorpay_payment_id }}</span></div>
+                  {% endif %}
+                  {% if m.payment_method_type %}
+                    <div class="mt-1"><span class="badge bg-light text-dark border">{{ m.payment_method_type|upper }}</span></div>
+                  {% endif %}
+                </div>
               </td>
-              <td>
+              <td class="text-nowrap">
                 <div class="fw-bold">₹{{ m.monthly_amount }}</div>
-                {% if m.want_80g %}<span class="badge bg-success-subtle text-success">80G</span>{% endif %}
+                {% if m.want_80g %}<span class="badge bg-success-subtle text-success mt-1">80G</span>{% endif %}
               </td>
-              <td>
+              <td class="text-nowrap">
                 <div>Every {{ m.donation_day }}th</div>
                 <div class="small text-muted">{{ m.duration_months }} months</div>
               </td>
-              <td>
+              <td class="text-nowrap">
                 <div class="small">Start: {{ m.start_at|date:"d M Y"|default:"-" }}</div>
                 <div class="small text-muted">End: {{ m.end_at|date:"d M Y"|default:"-" }}</div>
                 <div class="small text-success fw-semibold">Next: {{ m.next_debit_at|date:"d M Y"|default:"-" }}</div>
               </td>
-              <td>
+              <td class="text-nowrap text-center">
                 <div class="small">{{ m.duration_months }} / <strong class="text-success">{{ m.paid_count }}</strong> / <strong class="text-danger">{{ m.failed_count }}</strong> / {{ m.remaining_count }}</div>
               </td>
-              <td>
+              <td class="text-nowrap">
                 <div class="small text-muted text-capitalize mb-1">Auth: {{ m.authorization_status }}</div>
                 <span class="status-badge status-{{ m.status }}">{{ m.status }}</span>
               </td>
-              <td class="text-end">
-                <a href="{% url 'ach_mandate_detail' m.id %}" class="btn btn-sm btn-outline-success">
-                  <i class="bi bi-eye me-1"></i> Manage
+              <td class="text-end text-nowrap">
+                <a href="{% url 'ach_mandate_detail' m.id %}" class="btn btn-sm btn-outline-success d-inline-flex align-items-center gap-1 text-nowrap">
+                  <i class="bi bi-eye"></i>
+                  <span>Manage</span>
                 </a>
               </td>
             </tr>
