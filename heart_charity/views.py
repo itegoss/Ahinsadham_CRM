@@ -23,7 +23,7 @@ from heart_charity.models import LookupType,Lookup,UserModuleAccess,Module,UserR
 from django.conf import settings
 from django.contrib import messages
 import csv
-from django.http import HttpResponse, JsonResponse
+from django.http import HttpResponse, HttpResponseForbidden, JsonResponse
 from django.db.models import Q, Value, CharField
 from django.db.models.functions import Concat, Cast
 from datetime import datetime, date
@@ -158,9 +158,9 @@ def apply_column_filters(queryset, request, prefix, mapping):
                 q_obj = Q()
                 for field in fields:
                     if field.endswith('__is_deleted') or field == 'is_deleted' or field.endswith('__is_active') or field == 'is_active' or field == 'is_superuser':
-                        if val.lower() in ['yes', 'true', '1']:
+                        if val.lower() in ['yes', 'true', '1', 'active']:
                             q_obj |= Q(**{field: True})
-                        elif val.lower() in ['no', 'false', '0']:
+                        elif val.lower() in ['no', 'false', '0', 'inactive']:
                             q_obj |= Q(**{field: False})
                     else:
                         q_obj |= Q(**{field + "__icontains": val})
@@ -168,9 +168,9 @@ def apply_column_filters(queryset, request, prefix, mapping):
             else:
                 field = fields
                 if field.endswith('__is_deleted') or field == 'is_deleted' or field.endswith('__is_active') or field == 'is_active' or field == 'is_superuser' or field == 'can_access' or field == 'can_add' or field == 'can_edit' or field == 'can_delete' or field == 'can_view':
-                    if val.lower() in ['yes', 'true', '1']:
+                    if val.lower() in ['yes', 'true', '1', 'active']:
                         queryset = queryset.filter(**{field: True})
-                    elif val.lower() in ['no', 'false', '0']:
+                    elif val.lower() in ['no', 'false', '0', 'inactive']:
                         queryset = queryset.filter(**{field: False})
                 else:
                     if '__icontains' not in field and not field.endswith('__year') and not field.endswith('__month') and not field.endswith('__day'):
@@ -273,6 +273,7 @@ owner_mapping = {
     '28': 'is_deleted',
     '29': 'deleted_by__username',
     '30': 'deleted_at',
+    '31': 'is_active',
 }
 
 donation_mapping = {
@@ -7300,8 +7301,73 @@ def donor_autocomplete_ajax(request):
 # OWNER DETAILS MODULE VIEWS
 # ==========================================
 
+def _owner_wants_json(request):
+    return (
+        request.headers.get("X-Requested-With") == "XMLHttpRequest"
+        or "application/json" in (request.headers.get("Accept") or "")
+    )
+
+
+def _validate_owner_gst_and_address(post_data, exclude_owner_id=None):
+    """Validate normalized GST uniqueness (active records) and Country -> State -> City consistency."""
+    import re
+
+    owner_type = (post_data.get("owner_type") or "business").strip().lower()
+    raw_gst = (post_data.get("gst_number") or "").strip().upper()
+    gst_number_val = None if owner_type == "individual" else (raw_gst or None)
+
+    if gst_number_val:
+        if not re.match(r"^[A-Z0-9]{15}$", gst_number_val):
+            return None, None, None, None, "GST Number must be exactly 15 alphanumeric characters."
+        dup_qs = OwnerDetail.objects.filter(gst_number__iexact=gst_number_val, is_deleted=False)
+        if exclude_owner_id:
+            dup_qs = dup_qs.exclude(id=exclude_owner_id)
+        if dup_qs.exists():
+            return None, None, None, None, f"A donor record with GST number '{gst_number_val}' already exists."
+
+    country_val = (post_data.get("country") or "").strip()
+    state_val = (post_data.get("state") or "").strip() or (post_data.get("state_text") or "").strip()
+    city_val = (post_data.get("city") or "").strip()
+
+    if state_val == "__other__" or city_val == "__other__":
+        return None, None, None, None, "Please select or enter a valid State and City."
+
+    if state_val and not country_val:
+        return None, None, None, None, "Please select a Country before selecting a State."
+    if city_val and (not country_val or not state_val):
+        return None, None, None, None, "Please select a Country and State before selecting a City."
+
+    if not country_val:
+        return None, None, None, None, "Country is mandatory."
+    if not state_val:
+        return None, None, None, None, "State is mandatory."
+    if not city_val:
+        return None, None, None, None, "City is mandatory."
+
+    return gst_number_val, country_val, state_val, city_val, None
+
+
+@login_required
+def check_owner_gst(request):
+    """AJAX endpoint for checking live GST uniqueness across active Donor Details records."""
+    gst = (request.GET.get("gst") or "").strip().upper()
+    exclude_id = (request.GET.get("exclude_id") or "").strip()
+    if not gst:
+        return JsonResponse({"exists": False})
+    qs = OwnerDetail.objects.filter(gst_number__iexact=gst, is_deleted=False)
+    if exclude_id.isdigit():
+        qs = qs.exclude(id=int(exclude_id))
+    exists = qs.exists()
+    return JsonResponse({
+        "exists": exists,
+        "message": f"A donor record with GST number '{gst}' already exists." if exists else "",
+    })
+
+
 @login_required
 def add_owner_details(request):
+    from django.db import IntegrityError, transaction
+
     id_type_options = Lookup.objects.filter(lookup_type__type_name__iexact='ID Type', is_deleted=False)
 
     blood_groups = [
@@ -7315,9 +7381,12 @@ def add_owner_details(request):
         value = request.POST.get(field)
         return Lookup.objects.filter(id=value).first() if value and str(value).isdigit() else None
 
-    if request.method == "POST":
-        try:
+    form_error = None
+    form_data = {}
 
+    if request.method == "POST":
+        form_data = request.POST.dict()
+        try:
             contact_code = request.POST.get("contact_country_code", "+91")
             contact_number = request.POST.get("contact_number")
             full_contact = f"{contact_code}{contact_number}" if contact_code and contact_number else None
@@ -7326,14 +7395,21 @@ def add_owner_details(request):
             whatsapp_number = request.POST.get("whatsapp_number")
             full_whatsapp = f"{whatsapp_code}{whatsapp_number}" if whatsapp_code and whatsapp_number else None
 
-            country_val = request.POST.get("country") or "India"
-            state_val = request.POST.get("state")
-            if not state_val or country_val != "India":
-                state_val = request.POST.get("state_text") or state_val
+            gst_number_val, country_val, state_val, city_val, err = _validate_owner_gst_and_address(request.POST)
+            if err:
+                form_error = err
+                if _owner_wants_json(request):
+                    return JsonResponse({"success": False, "error": err}, status=400)
+                messages.error(request, err)
+                return render(request, "add_owner_details.html", {
+                    "id_type_options": id_type_options,
+                    "blood_groups": blood_groups,
+                    "form_error": form_error,
+                    "form_data": form_data,
+                }, status=400)
 
             owner_type = request.POST.get("owner_type", "business")
             business_name_val = "Individual" if owner_type == "individual" else (request.POST.get("business_name") or None)
-            gst_number_val = None if owner_type == "individual" else (request.POST.get("gst_number") or None)
 
             owner = OwnerDetail(
                 # Business Details
@@ -7345,8 +7421,8 @@ def add_owner_details(request):
                 address_line_2=request.POST.get("address_line_2") or None,
                 area=request.POST.get("area") or None,
                 zone=request.POST.get("zone") or None,
-                city=request.POST.get("city") or None,
-                state=state_val or None,
+                city=city_val,
+                state=state_val,
                 country=country_val,
                 postal_code=request.POST.get("postal_code") or None,
 
@@ -7378,23 +7454,47 @@ def add_owner_details(request):
             if request.FILES.get("pan_card_image"):
                 owner.pan_card_image = request.FILES["pan_card_image"]
 
-            owner.save()
+            try:
+                with transaction.atomic():
+                    owner.save()
+                _counts_cache.clear()
+            except IntegrityError:
+                err_msg = f"A donor record with GST number '{gst_number_val}' already exists."
+                form_error = err_msg
+                if _owner_wants_json(request):
+                    return JsonResponse({"success": False, "error": err_msg}, status=400)
+                messages.error(request, err_msg)
+                return render(request, "add_owner_details.html", {
+                    "id_type_options": id_type_options,
+                    "blood_groups": blood_groups,
+                    "form_error": form_error,
+                    "form_data": form_data,
+                }, status=400)
 
+            if _owner_wants_json(request):
+                return JsonResponse({"success": True, "id": owner.id})
             messages.success(request, "Owner details saved successfully!")
             return redirect(reverse("owner_details_page"))
 
         except Exception as e:
             print("ERROR adding owner details:", e)
-            messages.error(request, str(e))
+            form_error = str(e)
+            if _owner_wants_json(request):
+                return JsonResponse({"success": False, "error": form_error}, status=400)
+            messages.error(request, form_error)
 
     return render(request, "add_owner_details.html", {
         "id_type_options": id_type_options,
         "blood_groups": blood_groups,
+        "form_error": form_error,
+        "form_data": form_data,
     })
 
 
 @login_required
 def edit_owner_details(request, id):
+    from django.db import IntegrityError, transaction
+
     owner = get_object_or_404(OwnerDetail, id=id)
     id_type_options = Lookup.objects.filter(lookup_type__type_name__iexact='ID Type', is_deleted=False)
 
@@ -7409,9 +7509,10 @@ def edit_owner_details(request, id):
         value = request.POST.get(field)
         return Lookup.objects.filter(id=value).first() if value and str(value).isdigit() else None
 
+    form_error = None
+
     if request.method == "POST":
         try:
-
             contact_code = request.POST.get("contact_country_code", "+91")
             contact_number = request.POST.get("contact_number")
             full_contact = f"{contact_code}{contact_number}" if contact_code and contact_number else None
@@ -7420,10 +7521,9 @@ def edit_owner_details(request, id):
             whatsapp_number = request.POST.get("whatsapp_number")
             full_whatsapp = f"{whatsapp_code}{whatsapp_number}" if whatsapp_code and whatsapp_number else None
 
-            country_val = request.POST.get("country") or "India"
-            state_val = request.POST.get("state")
-            if not state_val or country_val != "India":
-                state_val = request.POST.get("state_text") or state_val
+            gst_number_val, country_val, state_val, city_val, err = _validate_owner_gst_and_address(
+                request.POST, exclude_owner_id=owner.id
+            )
 
             # Business Details
             owner_type = request.POST.get("owner_type", "business")
@@ -7432,16 +7532,16 @@ def edit_owner_details(request, id):
                 owner.gst_number = None
             else:
                 owner.business_name = request.POST.get("business_name") or None
-                owner.gst_number = request.POST.get("gst_number") or None
+                owner.gst_number = gst_number_val if not err else (request.POST.get("gst_number") or "").strip().upper() or None
 
-            # Address Details
+            # Address Details (preserve entered fields on validation error without saving)
             owner.address_line_1 = request.POST.get("address_line_1") or None
             owner.address_line_2 = request.POST.get("address_line_2") or None
             owner.area = request.POST.get("area") or None
             owner.zone = request.POST.get("zone") or None
-            owner.city = request.POST.get("city") or None
-            owner.state = state_val or None
-            owner.country = country_val
+            owner.city = city_val if not err else (request.POST.get("city") or None)
+            owner.state = state_val if not err else ((request.POST.get("state") or request.POST.get("state_text")) or None)
+            owner.country = country_val if not err else (request.POST.get("country") or None)
             owner.postal_code = request.POST.get("postal_code") or None
 
             # Personal Details
@@ -7463,30 +7563,67 @@ def edit_owner_details(request, id):
             owner.id_number = request.POST.get("id_number") or None
             owner.pan_number = request.POST.get("pan_number") or None
 
+            if err:
+                form_error = err
+                if _owner_wants_json(request):
+                    return JsonResponse({"success": False, "error": err}, status=400)
+                messages.error(request, err)
+                return render(request, "edit_owner_details.html", {
+                    "owner": owner,
+                    "id_type_options": id_type_options,
+                    "blood_groups": blood_groups,
+                    "form_error": form_error,
+                }, status=400)
+
             if request.FILES.get("id_proof_image"):
                 owner.id_proof_image = request.FILES["id_proof_image"]
             if request.FILES.get("pan_card_image"):
                 owner.pan_card_image = request.FILES["pan_card_image"]
 
             owner.updated_by = request.user
-            owner.save()
+            try:
+                with transaction.atomic():
+                    owner.save()
+                _counts_cache.clear()
+            except IntegrityError:
+                err_msg = f"A donor record with GST number '{gst_number_val}' already exists."
+                form_error = err_msg
+                if _owner_wants_json(request):
+                    return JsonResponse({"success": False, "error": err_msg}, status=400)
+                messages.error(request, err_msg)
+                return render(request, "edit_owner_details.html", {
+                    "owner": owner,
+                    "id_type_options": id_type_options,
+                    "blood_groups": blood_groups,
+                    "form_error": form_error,
+                }, status=400)
 
+            if _owner_wants_json(request):
+                return JsonResponse({"success": True, "id": owner.id})
             messages.success(request, "Owner details updated successfully!")
             return redirect(reverse("owner_details_page"))
 
         except Exception as e:
             print("ERROR updating owner details:", e)
-            messages.error(request, str(e))
+            form_error = str(e)
+            if _owner_wants_json(request):
+                return JsonResponse({"success": False, "error": form_error}, status=400)
+            messages.error(request, form_error)
 
     return render(request, "edit_owner_details.html", {
         "owner": owner,
         "id_type_options": id_type_options,
         "blood_groups": blood_groups,
+        "form_error": form_error,
     })
 
 
 @login_required
 def delete_owner_details(request, id):
+    if not request.user.is_superuser:
+        if _owner_wants_json(request):
+            return JsonResponse({"success": False, "error": "Only superusers can delete donor records."}, status=403)
+        return HttpResponseForbidden("Only superusers can delete donor records.")
     if request.method == "POST":
         owner = get_object_or_404(OwnerDetail, id=id)
         owner.is_deleted = True
@@ -7494,7 +7631,35 @@ def delete_owner_details(request, id):
         owner.deleted_by = request.user
         owner.updated_by = request.user
         owner.save()
+        _counts_cache.clear()
+        if _owner_wants_json(request):
+            return JsonResponse({"success": True, "id": owner.id, "is_deleted": True})
         messages.success(request, f"Owner '{owner}' has been deleted successfully.")
+    return redirect(reverse("owner_details_page"))
+
+
+@login_required
+def toggle_owner_status(request, id):
+    perms = get_user_permissions(request.user)
+    if not (request.user.is_superuser or perms.get("can_edit") or perms.get("can_delete")):
+        if _owner_wants_json(request):
+            return JsonResponse({"success": False, "error": "You do not have permission to change donor status."}, status=403)
+        return HttpResponseForbidden("You do not have permission to change donor status.")
+    if request.method == "POST":
+        owner = get_object_or_404(OwnerDetail, id=id)
+        if owner.is_deleted:
+            if _owner_wants_json(request):
+                return JsonResponse({"success": False, "error": "Deleted donor records cannot change active status."}, status=400)
+            messages.error(request, "Deleted donor records cannot change active status.")
+            return redirect(reverse("owner_details_page"))
+        owner.is_active = not owner.is_active
+        owner.updated_by = request.user
+        owner.save()
+        _counts_cache.clear()
+        status_label = "Active" if owner.is_active else "Inactive"
+        if _owner_wants_json(request):
+            return JsonResponse({"success": True, "id": owner.id, "is_active": owner.is_active, "status": status_label})
+        messages.success(request, f"Owner '{owner}' marked as {status_label}.")
     return redirect(reverse("owner_details_page"))
 
 
@@ -7554,9 +7719,9 @@ def search_owner_details(request):
             falsy = {"false", "no", "inactive", "0"}
             if qlow in truthy or qlow in falsy:
                 if qlow in truthy:
-                    filters |= Q(is_deleted=False)
+                    filters |= Q(is_deleted=False, is_active=True)
                 else:
-                    filters |= Q(is_deleted=True)
+                    filters |= (Q(is_active=False) | Q(is_deleted=True))
             if qlow in month_map:
                 month_num = month_map[qlow]
                 filters |= (
@@ -7579,9 +7744,12 @@ def search_owner_details(request):
             'Address Line 1', 'Address Line 2', 'Area', 'Zone', 'City', 'State', 'Country', 'Postal Code',
             'ID Type', 'ID Number', 'ID Proof Image', 'PAN Number', 'PAN Card Image',
             'Created By', 'Created At', 'Updated By', 'Updated At',
-            'Deleted By', 'Deleted At', 'Is Deleted',
+            'Deleted By', 'Deleted At', 'Is Deleted', 'Status',
         ])
+        def _fmt_local_dt(dt_val):
+            return timezone.localtime(dt_val).strftime("%d %b %Y %I:%M %p") if dt_val else ''
         for od in ownerdetails:
+            status_str = 'Deleted' if od.is_deleted else ('Active' if od.is_active else 'Inactive')
             writer.writerow([
                 od.id,
                 od.business_name or '',
@@ -7612,12 +7780,13 @@ def search_owner_details(request):
                 od.pan_number or '',
                 _csv_file_url(od.pan_card_image),
                 _csv_user(od.created_by),
-                od.created_at or '',
+                _fmt_local_dt(od.created_at),
                 _csv_user(od.updated_by),
-                od.updated_at or '',
+                _fmt_local_dt(od.updated_at),
                 _csv_user(od.deleted_by),
-                od.deleted_at or '',
+                _fmt_local_dt(od.deleted_at),
                 od.is_deleted,
+                status_str,
             ])
         return response
 

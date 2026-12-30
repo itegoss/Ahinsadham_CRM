@@ -356,6 +356,13 @@
     <form method="POST" enctype="multipart/form-data" id="ownerDetailsForm">
         {% csrf_token %}
 
+        {% if form_error %}
+        <div class="alert alert-danger alert-dismissible fade show mb-3" role="alert">
+            <i class="fa-solid fa-circle-exclamation me-2"></i>{{ form_error }}
+            <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
+        </div>
+        {% endif %}
+
         <!-- ===================================== TYPE SELECTOR (BUSINESS / INDIVIDUAL) ===================================== -->
         <div class="type-selector-card">
             <div class="type-selector-label">
@@ -389,8 +396,9 @@
                             <input type="text" name="business_name" id="business_name" class="form-control" value="{% if owner.business_name and owner.business_name != 'Individual' %}{{ owner.business_name }}{% endif %}" placeholder="Enter business / firm / shop name" required>
                         </div>
                         <div class="col-md-6">
-                            <label class="form-label">GST <span class="req-star">*</span></label>
-                            <input type="text" name="gst_number" id="gst_number" class="form-control" value="{{ owner.gst_number|default:'' }}" placeholder="Enter GST number" minlength="15" maxlength="15" required pattern="^[a-zA-Z0-9]{15}$" title="GST Number must be exactly 15 alphanumeric characters">
+                            <label class="form-label">GST <span class="text-muted fw-normal">(Optional)</span></label>
+                            <input type="text" name="gst_number" id="gst_number" class="form-control" value="{{ owner.gst_number|default:'' }}" placeholder="Enter GST number (optional)" minlength="15" maxlength="15" pattern="^[a-zA-Z0-9]{15}$" title="GST Number must be exactly 15 alphanumeric characters" oninput="this.value = this.value.toUpperCase();" style="text-transform: uppercase;">
+                            <div class="text-danger small mt-1 fw-semibold" id="gstDuplicateError" style="display: none;"></div>
                         </div>
                     </div>
                 </div>
@@ -417,49 +425,45 @@
                         </div>
                     </div>
 
-                    <!-- Area & Postal Code -->
+                    <!-- Area, Zone & Postal Code -->
                     <div class="row g-3 mb-3">
-                        <div class="col-md-6">
+                        <div class="col-md-4">
                             <label class="form-label">Area/Town <span class="req-star">*</span></label>
                             <input type="text" name="area" class="form-control" value="{{ owner.area|default:'' }}" placeholder="Borivali/Vashi/Bhujpur" required>
                         </div>
-                        <div class="col-md-6">
+                        <div class="col-md-4">
+                            <label class="form-label">Zone</label>
+                            <input type="text" name="zone" class="form-control" value="{{ owner.zone|default:'' }}" placeholder="Enter zone">
+                        </div>
+                        <div class="col-md-4">
                             <label class="form-label">Postal / ZIP Code <span class="req-star">*</span></label>
                             <input type="text" name="postal_code" class="form-control" value="{{ owner.postal_code|default:'' }}" placeholder="Enter postal code" maxlength="6" oninput="this.value = this.value.replace(/[^0-9]/g, '')" required>
                         </div>
                     </div>
 
-                    <!-- Zone & City -->
-                    <div class="row g-3 mb-3">
-                        <div class="col-md-6">
-                            <label class="form-label">Zone</label>
-                            <input type="text" name="zone" class="form-control" value="{{ owner.zone|default:'' }}" placeholder="Enter zone">
-                        </div>
-                        <div class="col-md-6">
-                            <label class="form-label">City <span class="req-star">*</span></label>
-                            <select id="city" name="city" class="form-select" required data-selected-city="{{ owner.city|default:'' }}">
-                                {% if owner.city %}<option value="{{ owner.city }}" selected>{{ owner.city }}</option>{% else %}<option value="">Select State first</option>{% endif %}
-                            </select>
-                        </div>
-                    </div>
-
-                    <!-- Country, State -->
+                    <!-- Country -> State -> City -->
                     <div class="row g-3 mb-2">
-                        <div class="col-md-6">
+                        <div class="col-md-4">
                             <label class="form-label">Country <span class="req-star">*</span></label>
-                            <select id="country" name="country" class="form-select" required data-selected-country="{{ owner.country|default:'India' }}">
-                                {% if owner.country %}<option value="{{ owner.country }}" selected>{{ owner.country }}</option>{% else %}<option value="India" selected>India</option>{% endif %}
+                            <select id="country" name="country" class="form-select" required data-allow-empty-country="true" data-selected-country="{{ owner.country|default:'' }}">
+                                {% if owner.country %}<option value="{{ owner.country }}" selected>{{ owner.country }}</option>{% else %}<option value="">Select Country</option>{% endif %}
                             </select>
                         </div>
-                        <div class="col-md-6" id="stateDropdownBox">
+                        <div class="col-md-4" id="stateDropdownBox">
                             <label class="form-label">State <span class="req-star">*</span></label>
-                            <select id="state" name="state" class="form-select" required data-selected-state="{{ owner.state|default:'' }}">
-                                {% if owner.state %}<option value="{{ owner.state }}" selected>{{ owner.state }}</option>{% else %}<option value="">Select State</option>{% endif %}
+                            <select id="state" name="state" class="form-select" required data-selected-state="{{ owner.state|default:'' }}" {% if not owner.country %}disabled{% endif %}>
+                                {% if owner.state %}<option value="{{ owner.state }}" selected>{{ owner.state }}</option>{% else %}<option value="">Select Country first</option>{% endif %}
                             </select>
                         </div>
-                        <div class="col-md-6" id="stateTextboxBox" style="display: none;">
+                        <div class="col-md-4" id="stateTextboxBox" style="display: none;">
                             <label class="form-label">State <span class="req-star">*</span></label>
                             <input type="text" id="state_text" name="state_text" class="form-control" value="{{ owner.state|default:'' }}" placeholder="Enter State">
+                        </div>
+                        <div class="col-md-4">
+                            <label class="form-label">City <span class="req-star">*</span></label>
+                            <select id="city" name="city" class="form-select" required data-selected-city="{{ owner.city|default:'' }}" {% if not owner.state %}disabled{% endif %}>
+                                {% if owner.city %}<option value="{{ owner.city }}" selected>{{ owner.city }}</option>{% else %}<option value="">Select State first</option>{% endif %}
+                            </select>
                         </div>
                     </div>
                 </div>
@@ -660,9 +664,9 @@ function handleTypeChange(type) {
         // Show Business Details card
         if (businessCard) businessCard.classList.remove('d-none');
 
-        // Business fields are required for Business
+        // Business Name is required for Business; GST stays optional
         if (businessNameInput) businessNameInput.required = true;
-        if (gstNumberInput) gstNumberInput.required = true;
+        if (gstNumberInput) gstNumberInput.required = false;
 
         // Reset Order: Business Details -> Address Details -> Personal Details
         if (container && businessCard && addressCard && personalCard) {
@@ -733,5 +737,80 @@ document.addEventListener("DOMContentLoaded", function() {
     const initialType = "{% if owner.business_name and owner.business_name != 'Individual' %}business{% else %}individual{% endif %}";
     handleTypeChange(initialType);
 });
+
+/* Live & Submit GST Uniqueness Validation */
+(function () {
+    const formEl = document.getElementById("ownerDetailsForm");
+    const gstInput = document.getElementById("gst_number");
+    const gstErrEl = document.getElementById("gstDuplicateError");
+    const radioInd = document.getElementById("typeIndividual");
+    const ownerId = "{{ owner.id }}";
+
+    async function checkGstUnique() {
+        if (!gstInput || !gstErrEl || (radioInd && radioInd.checked)) {
+            if (gstInput) gstInput.setCustomValidity("");
+            if (gstErrEl) { gstErrEl.style.display = "none"; gstErrEl.textContent = ""; }
+            return true;
+        }
+        const val = gstInput.value.trim().toUpperCase();
+        gstInput.value = val;
+        if (!val) {
+            gstInput.setCustomValidity("");
+            gstErrEl.style.display = "none";
+            gstErrEl.textContent = "";
+            return true;
+        }
+        try {
+            const resp = await fetch("{% url 'check_owner_gst' %}?gst=" + encodeURIComponent(val) + "&exclude_id=" + encodeURIComponent(ownerId));
+            if (resp.ok) {
+                const data = await resp.json();
+                if (data.exists) {
+                    const msg = data.message || "A donor record with this GST number already exists.";
+                    gstInput.setCustomValidity(msg);
+                    gstErrEl.textContent = msg;
+                    gstErrEl.style.display = "block";
+                    return false;
+                }
+            }
+        } catch (err) {
+            console.warn("GST uniqueness check failed:", err);
+        }
+        gstInput.setCustomValidity("");
+        gstErrEl.style.display = "none";
+        gstErrEl.textContent = "";
+        return true;
+    }
+
+    if (gstInput) {
+        gstInput.addEventListener("input", function () {
+            gstInput.setCustomValidity("");
+            if (gstErrEl) gstErrEl.style.display = "none";
+            if (gstInput.value.trim().length === 15) {
+                checkGstUnique();
+            }
+        });
+        gstInput.addEventListener("blur", checkGstUnique);
+    }
+
+    if (formEl) {
+        formEl.addEventListener("submit", async function (e) {
+            if (radioInd && radioInd.checked) return;
+            const val = gstInput ? gstInput.value.trim() : "";
+            if (!val) return;
+            e.preventDefault();
+            const ok = await checkGstUnique();
+            if (!ok) {
+                gstInput.reportValidity();
+                gstInput.focus();
+                return;
+            }
+            if (!formEl.checkValidity()) {
+                formEl.reportValidity();
+                return;
+            }
+            formEl.submit();
+        });
+    }
+})();
 </script>
 {% endblock %}

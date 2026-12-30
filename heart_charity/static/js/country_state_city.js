@@ -269,10 +269,13 @@
         countryEl.dataset.cscInitialized = 'true';
 
         // Read pre-selected values from data attributes, config, or current element value
+        const allowEmptyCountry = Boolean(
+            config.allowEmptyCountry || countryEl.getAttribute('data-allow-empty-country') === 'true'
+        );
         let initialCountry = config.initialCountry ||
                              countryEl.getAttribute('data-selected-country') ||
                              (countryEl.value && countryEl.value !== 'Other' && countryEl.value !== '' ? countryEl.value : '') ||
-                             'India'; // Default country is India as requested
+                             (allowEmptyCountry ? '' : 'India');
         let initialState = config.initialState ||
                            stateEl.getAttribute('data-selected-state') ||
                            stateEl.value || '';
@@ -289,15 +292,24 @@
         const stateDropdownBox = document.getElementById(config.stateDropdownBoxId || 'stateDropdownBox');
         const stateTextboxBox = document.getElementById(config.stateTextboxBoxId || 'stateTextboxBox');
         const stateText = document.getElementById(config.stateTextId || 'state_text');
+        const stateWasRequired = stateEl.hasAttribute('required');
 
         function showStateDropdown() {
             if (stateDropdownBox) stateDropdownBox.style.display = 'block';
             if (stateTextboxBox) stateTextboxBox.style.display = 'none';
+            stateEl.required = stateWasRequired;
+            if (stateText) {
+                stateText.required = false;
+                stateText.value = '';
+            }
         }
 
         function showStateTextbox() {
             if (stateDropdownBox) stateDropdownBox.style.display = 'none';
             if (stateTextboxBox) stateTextboxBox.style.display = 'block';
+            stateEl.required = false;
+            stateEl.disabled = true;
+            if (stateText) stateText.required = stateWasRequired;
         }
 
         // Load cities for a selected state
@@ -453,16 +465,31 @@
             }
         });
 
-        // Handle Country change
+        // Handle Country change: immediately reset state (including manual text) and city
         countryEl.addEventListener('change', function () {
             const country = this.value;
+            if (stateText) {
+                stateText.value = '';
+            }
             if (country) {
                 loadStates(country, null, null);
             } else {
+                showStateDropdown();
                 setSelectOptions(stateEl, 'Select Country first', [], '', true);
                 setSelectOptions(cityEl, 'Select State first', [], '', true);
             }
         });
+
+        if (stateText) {
+            stateText.addEventListener('input', function () {
+                const typedState = this.value.trim();
+                if (!typedState) {
+                    setSelectOptions(cityEl, 'Select State first', [], '', true);
+                } else if (cityEl.disabled && countryEl.value) {
+                    loadCities(countryEl.value, typedState, null);
+                }
+            });
+        }
 
         // Initial setup: Load countries
         (async function init() {
@@ -480,6 +507,10 @@
 
                 if (initialCountry) {
                     await loadStates(initialCountry, initialState, initialCity);
+                } else {
+                    showStateDropdown();
+                    setSelectOptions(stateEl, 'Select Country first', [], '', true);
+                    setSelectOptions(cityEl, 'Select State first', [], '', true);
                 }
             } catch (err) {
                 console.error('Error initializing countries:', err);
@@ -488,6 +519,10 @@
                     setSelectOptions(countryEl, 'Select Country', ['India'], initialCountry, false);
                     if (initialCountry === 'India') {
                         await loadStates('India', initialState, initialCity);
+                    } else if (!initialCountry) {
+                        showStateDropdown();
+                        setSelectOptions(stateEl, 'Select Country first', [], '', true);
+                        setSelectOptions(cityEl, 'Select State first', [], '', true);
                     }
                 }
                 countryEl.addEventListener('click', function retryHandler() {
