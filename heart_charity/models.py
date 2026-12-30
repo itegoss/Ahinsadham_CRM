@@ -589,6 +589,7 @@ class OwnerDetail(models.Model):
     pan_card_image = models.ImageField(upload_to='pan_cards/', blank=True, null=True)
 
     # Audit & Soft Delete
+    is_active = models.BooleanField(default=True, db_index=True)
     created_at = models.DateTimeField(auto_now_add=True, db_index=True)
     created_by = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, related_name="owner_detail_created_by")
     updated_at = models.DateTimeField(auto_now=True)
@@ -596,6 +597,21 @@ class OwnerDetail(models.Model):
     is_deleted = models.BooleanField(default=False, db_index=True)
     deleted_at = models.DateTimeField(null=True, blank=True)
     deleted_by = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, blank=True, related_name="%(class)s_deleted_by")
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=['gst_number'],
+                condition=models.Q(is_deleted=False, gst_number__isnull=False) & ~models.Q(gst_number=''),
+                name='unique_active_ownerdetail_gst_number',
+            )
+        ]
+
+    def save(self, *args, **kwargs):
+        if self.gst_number is not None:
+            normalized_gst = self.gst_number.strip().upper()
+            self.gst_number = normalized_gst or None
+        super().save(*args, **kwargs)
 
     def __str__(self):
         full_name = f"{self.first_name or ''} {self.last_name or ''}".strip()

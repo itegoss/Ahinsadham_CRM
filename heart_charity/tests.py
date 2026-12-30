@@ -1807,6 +1807,250 @@ class CsvDownloadFieldsTests(TestCase):
         self.assertGreater(len(colored_pixels), 50)
 
 
+class DonorDetailsEnhancementsTests(TestCase):
+    def setUp(self):
+        from heart_charity.models import Module, UserModuleAccess, UserRole
+
+        self.superuser = User.objects.create_superuser(username="od_super", password="secret", email="s@example.com")
+        self.editor_user = User.objects.create_user(username="od_editor", password="secret")
+        self.deleter_role_user = User.objects.create_user(username="od_candeldemo", password="secret")
+        self.viewer_user = User.objects.create_user(username="od_viewer", password="secret")
+
+        mod, _ = Module.objects.get_or_create(module_name="Owner Details Module")
+        edit_role = UserModuleAccess.objects.create(
+            module=mod, name="OD Editor", can_access=True, can_view=True, can_edit=True, can_delete=False
+        )
+        can_del_role = UserModuleAccess.objects.create(
+            module=mod, name="OD RoleWithDelete", can_access=True, can_view=True, can_edit=False, can_delete=True
+        )
+        view_role = UserModuleAccess.objects.create(
+            module=mod, name="OD Viewer", can_access=True, can_view=True, can_edit=False, can_delete=False
+        )
+        UserRole.objects.create(user=self.editor_user, role=edit_role)
+        UserRole.objects.create(user=self.deleter_role_user, role=can_del_role)
+        UserRole.objects.create(user=self.viewer_user, role=view_role)
+
+    def test_latest_created_and_updated_ordering(self):
+        from datetime import timedelta
+        from django.utils import timezone
+        from heart_charity.views import _counts_cache
+
+        _counts_cache.clear()
+        o1 = OwnerDetail.objects.create(business_name="First Firm", first_name="A", last_name="One", country="India", state="Maharashtra", city="Mumbai")
+        o2 = OwnerDetail.objects.create(business_name="Second Firm", first_name="B", last_name="Two", country="India", state="Maharashtra", city="Pune")
+        OwnerDetail.objects.filter(id=o1.id).update(updated_at=timezone.now() - timedelta(days=2))
+        OwnerDetail.objects.filter(id=o2.id).update(updated_at=timezone.now() - timedelta(days=1))
+
+        self.client.force_login(self.superuser)
+        resp = self.client.get(reverse("owner_details_page"))
+        self.assertEqual(resp.status_code, 200)
+        ids = [o.id for o in resp.context["owner_page_obj"].object_list]
+        self.assertEqual(ids[:2], [o2.id, o1.id])
+
+        # Updating older o1 moves it to the very top automatically
+        o1.business_name = "First Firm Updated"
+        o1.save()
+        _counts_cache.clear()
+        resp2 = self.client.get(reverse("owner_details_page"))
+        ids2 = [o.id for o in resp2.context["owner_page_obj"].object_list]
+        self.assertEqual(ids2[0], o1.id)
+
+    def test_address_sequence_country_state_city_and_validation(self):
+        self.client.force_login(self.editor_user)
+        add_get = self.client.get(reverse("add_owner_details"))
+        self.assertEqual(add_get.status_code, 200)
+        html = add_get.content.decode("utf-8")
+
+        self.assertIn('data-allow-empty-country="true"', html)
+        self.assertLess(html.index('id="country"'), html.index('id="state"'))
+        self.assertLess(html.index('id="state"'), html.index('id="city"'))
+        self.assertIn('id="state" name="state" class="form-select" required disabled', html)
+        self.assertIn('id="city" name="city" class="form-select" required disabled', html)
+
+        # City without State rejected cleanly by backend
+        bad_city_without_state = self.client.post(reverse("add_owner_details"), {
+            "owner_type": "business",
+            "business_name": "Addr Fail Firm",
+            "gst_number": "27AAAAA0000A1Z5",
+            "address_line_1": "10 Main St",
+            "area": "Fort",
+            "postal_code": "400001",
+            "country": "India",
+            "state": "",
+            "city": "Mumbai",
+            "first_name": "Raj",
+            "last_name": "Shah",
+            "contact_number": "9811112222",
+        })
+        self.assertEqual(bad_city_without_state.status_code, 400)
+        self.assertIn("Please select a Country and State before selecting a City", bad_city_without_state.content.decode("utf-8"))
+
+        # Missing State rejected cleanly by backend
+        bad_state = self.client.post(reverse("add_owner_details"), {
+            "owner_type": "business",
+            "business_name": "Addr Fail Firm 2",
+            "gst_number": "27AAAAA0000A1Z6",
+            "address_line_1": "10 Main St",
+            "area": "Fort",
+            "postal_code": "400001",
+            "country": "India",
+            "state": "",
+            "city": "",
+            "first_name": "Raj",
+            "last_name": "Shah",
+            "contact_number": "9811112222",
+        })
+        self.assertEqual(bad_state.status_code, 400)
+        self.assertIn("State is mandatory", bad_state.content.decode("utf-8"))
+
+    def test_gst_uniqueness_frontend_endpoint_backend_and_db_constraint(self):
+        from django.db import IntegrityError
+
+        OwnerDetail.objects.create(
+            business_name="Existing Biz",
+            gst_number="27abcde1234f1z5",
+            first_name="Kiran",
+            last_name="Mehta",
+            country="India",
+            state="Maharashtra",
+            city="Mumbai",
+        )
+        self.client.force_login(self.editor_user)
+
+        # Live AJAX GST check detects case-insensitive duplicate
+        chk_dup = self.client.get(reverse("check_owner_gst"), {"gst": "27ABCDE1234F1Z5"})
+        self.assertEqual(chk_dup.status_code, 200)
+        self.assertTrue(chk_dup.json()["exists"])
+
+        chk_ok = self.client.get(reverse("check_owner_gst"), {"gst": "27ZZZZZ9999Z1Z5"})
+        self.assertEqual(chk_ok.status_code, 200)
+        self.assertFalse(chk_ok.json()["exists"])
+
+        # Form POST & API POST block duplicate GST
+        dup_post = self.client.post(
+            reverse("add_owner_details"),
+            {
+                "owner_type": "business",
+                "business_name": "Duplicate Firm",
+                "gst_number": "27ABCDE1234F1Z5",
+                "address_line_1": "12 Rd",
+                "area": "Fort",
+                "postal_code": "400001",
+                "country": "India",
+                "state": "Maharashtra",
+                "city": "Mumbai",
+                "first_name": "Amit",
+                "last_name": "Patel",
+                "contact_number": "9822223333",
+            },
+            HTTP_X_REQUESTED_WITH="XMLHttpRequest",
+        )
+        self.assertEqual(dup_post.status_code, 400)
+        self.assertIn("already exists", dup_post.json()["error"])
+
+        # Individual and Business donors both allow multiple empty/NULL GST records (GST is optional)
+        add_form_html = self.client.get(reverse("add_owner_details")).content.decode("utf-8")
+        self.assertNotIn('id="gst_number" class="form-control" value="" placeholder="Enter GST number" minlength="15" maxlength="15" required', add_form_html)
+        for biz_idx in (1, 2):
+            biz_no_gst = self.client.post(reverse("add_owner_details"), {
+                "owner_type": "business",
+                "business_name": f"NoGST Biz {biz_idx}",
+                "gst_number": "",
+                "address_line_1": f"{biz_idx} Market",
+                "area": "Fort",
+                "postal_code": "400001",
+                "country": "India",
+                "state": "Maharashtra",
+                "city": "Mumbai",
+                "first_name": f"Biz{biz_idx}",
+                "last_name": "Owner",
+                "contact_number": f"981000000{biz_idx}",
+            })
+            self.assertEqual(biz_no_gst.status_code, 302)
+        for idx in (1, 2):
+            ind_resp = self.client.post(reverse("add_owner_details"), {
+                "owner_type": "individual",
+                "address_line_1": f"{idx} St",
+                "area": "Dadar",
+                "postal_code": "400014",
+                "country": "India",
+                "state": "Maharashtra",
+                "city": "Mumbai",
+                "first_name": f"Ind{idx}",
+                "last_name": "Donor",
+                "contact_number": f"980000000{idx}",
+            })
+            self.assertEqual(ind_resp.status_code, 302)
+
+        # DB UniqueConstraint prevents concurrent/ORM duplicate creation on active records
+        with self.assertRaises(IntegrityError):
+            OwnerDetail.objects.create(
+                business_name="Race Biz",
+                gst_number="27ABCDE1234F1Z5",
+                first_name="Race",
+                last_name="Test",
+            )
+
+    def test_delete_superuser_only_and_inactive_for_non_superusers_and_datetime(self):
+        from django.utils import timezone
+
+        owner = OwnerDetail.objects.create(
+            business_name="Perm Biz",
+            gst_number="24ABCDE9999F1Z5",
+            first_name="Manish",
+            last_name="Shah",
+            country="India",
+            state="Gujarat",
+            city="Surat",
+        )
+
+        # Viewer (no can_edit/can_delete): cannot see Delete or Inactive, blocked 403 on both
+        self.client.force_login(self.viewer_user)
+        v_html = self.client.get(reverse("owner_details_page")).content.decode("utf-8")
+        self.assertNotIn(reverse("delete_owner_details", args=[owner.id]), v_html)
+        self.assertNotIn(reverse("toggle_owner_status", args=[owner.id]), v_html)
+        self.assertEqual(self.client.post(reverse("delete_owner_details", args=[owner.id])).status_code, 403)
+        self.assertEqual(self.client.post(reverse("toggle_owner_status", args=[owner.id])).status_code, 403)
+
+        # Non-superuser even WITH can_delete=True in role: NO Delete option, 403 on delete URL, CAN Inactive
+        self.client.force_login(self.deleter_role_user)
+        d_html = self.client.get(reverse("owner_details_page")).content.decode("utf-8")
+        self.assertNotIn(reverse("delete_owner_details", args=[owner.id]), d_html)
+        self.assertIn(reverse("toggle_owner_status", args=[owner.id]), d_html)
+        self.assertIn("Inactive", d_html)
+        self.assertEqual(self.client.post(reverse("delete_owner_details", args=[owner.id])).status_code, 403)
+
+        tog_resp = self.client.post(reverse("toggle_owner_status", args=[owner.id]))
+        self.assertEqual(tog_resp.status_code, 302)
+        owner.refresh_from_db()
+        self.assertFalse(owner.is_active)
+        self.assertFalse(owner.is_deleted)
+
+        # Verify Created/Updated date and time rendered underneath in Asia/Kolkata timezone
+        local_created = timezone.localtime(owner.created_at)
+        page_html = self.client.get(reverse("owner_details_page")).content.decode("utf-8")
+        self.assertIn(local_created.strftime("%d %b %Y"), page_html)
+        self.assertIn(local_created.strftime("%I:%M %p"), page_html)
+        self.assertIn("Inactive", page_html)
+
+        # Superuser: sees Delete, deletes record, Deleted On date + time appears
+        self.client.force_login(self.superuser)
+        s_html = self.client.get(reverse("owner_details_page")).content.decode("utf-8")
+        self.assertIn(reverse("delete_owner_details", args=[owner.id]), s_html)
+        del_resp = self.client.post(reverse("delete_owner_details", args=[owner.id]))
+        self.assertEqual(del_resp.status_code, 302)
+        owner.refresh_from_db()
+        self.assertTrue(owner.is_deleted)
+        self.assertIsNotNone(owner.deleted_at)
+        self.assertEqual(owner.deleted_by, self.superuser)
+
+        local_deleted = timezone.localtime(owner.deleted_at)
+        after_del_html = self.client.get(reverse("owner_details_page")).content.decode("utf-8")
+        self.assertIn(local_deleted.strftime("%d %b %Y"), after_del_html)
+        self.assertIn(local_deleted.strftime("%I:%M %p"), after_del_html)
+
+
+
 
 
 

@@ -346,18 +346,25 @@
     <form method="POST" enctype="multipart/form-data" id="ownerDetailsForm">
         {% csrf_token %}
 
+        {% if form_error %}
+        <div class="alert alert-danger alert-dismissible fade show mb-3" role="alert">
+            <i class="fa-solid fa-circle-exclamation me-2"></i>{{ form_error }}
+            <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
+        </div>
+        {% endif %}
+
         <!-- ===================================== TYPE SELECTOR (BUSINESS / INDIVIDUAL) ===================================== -->
         <div class="type-selector-card">
             <div class="type-selector-label">
                 <i class="fa-solid fa-user-tag text-success"></i> Registration Type:
             </div>
             <div class="type-radio-group">
-                <label class="type-radio-option selected" id="optBusiness" for="typeBusiness">
-                    <input type="radio" name="owner_type" id="typeBusiness" value="business" checked onchange="handleTypeChange('business')">
+                <label class="type-radio-option {% if not form_data or form_data.owner_type != 'individual' %}selected{% endif %}" id="optBusiness" for="typeBusiness">
+                    <input type="radio" name="owner_type" id="typeBusiness" value="business" {% if not form_data or form_data.owner_type != 'individual' %}checked{% endif %} onchange="handleTypeChange('business')">
                     <span><i class="fa-solid fa-building me-1 text-success"></i> Business</span>
                 </label>
-                <label class="type-radio-option" id="optIndividual" for="typeIndividual">
-                    <input type="radio" name="owner_type" id="typeIndividual" value="individual" onchange="handleTypeChange('individual')">
+                <label class="type-radio-option {% if form_data.owner_type == 'individual' %}selected{% endif %}" id="optIndividual" for="typeIndividual">
+                    <input type="radio" name="owner_type" id="typeIndividual" value="individual" {% if form_data.owner_type == 'individual' %}checked{% endif %} onchange="handleTypeChange('individual')">
                     <span><i class="fa-solid fa-user me-1 text-success"></i> Individual</span>
                 </label>
             </div>
@@ -376,11 +383,12 @@
                     <div class="row g-3 mb-2">
                         <div class="col-md-6">
                             <label class="form-label">Business Name <span class="req-star">*</span></label>
-                            <input type="text" name="business_name" id="business_name" class="form-control" placeholder="Enter business / firm / shop name" required>
+                            <input type="text" name="business_name" id="business_name" class="form-control" value="{{ form_data.business_name|default:'' }}" placeholder="Enter business / firm / shop name" required>
                         </div>
                         <div class="col-md-6">
-                            <label class="form-label">GST <span class="req-star">*</span></label>
-                            <input type="text" name="gst_number" id="gst_number" class="form-control" placeholder="Enter GST number" minlength="15" maxlength="15" required pattern="^[a-zA-Z0-9]{15}$" title="GST Number must be exactly 15 alphanumeric characters">
+                            <label class="form-label">GST <span class="text-muted fw-normal">(Optional)</span></label>
+                            <input type="text" name="gst_number" id="gst_number" class="form-control" value="{{ form_data.gst_number|default:'' }}" placeholder="Enter GST number (optional)" minlength="15" maxlength="15" pattern="^[a-zA-Z0-9]{15}$" title="GST Number must be exactly 15 alphanumeric characters" oninput="this.value = this.value.toUpperCase();" style="text-transform: uppercase;">
+                            <div class="text-danger small mt-1 fw-semibold" id="gstDuplicateError" style="display: none;"></div>
                         </div>
                     </div>
                 </div>
@@ -399,57 +407,53 @@
                     <div class="row g-3 mb-3">
                         <div class="col-md-6">
                             <label class="form-label">Address Line 1 <span class="req-star">*</span></label>
-                            <input type="text" name="address_line_1" id="address_line_1" class="form-control" placeholder="House/Flat/Shop no., Building, Street" required>
+                            <input type="text" name="address_line_1" id="address_line_1" class="form-control" value="{{ form_data.address_line_1|default:'' }}" placeholder="House/Flat/Shop no., Building, Street" required>
                         </div>
                         <div class="col-md-6">
                             <label class="form-label">Address Line 2</label>
-                            <input type="text" name="address_line_2" id="address_line_2" class="form-control" placeholder="Landmark, locality">
+                            <input type="text" name="address_line_2" id="address_line_2" class="form-control" value="{{ form_data.address_line_2|default:'' }}" placeholder="Landmark, locality">
                         </div>
                     </div>
 
-                    <!-- Area & Postal Code -->
+                    <!-- Area, Zone & Postal Code -->
                     <div class="row g-3 mb-3">
-                        <div class="col-md-6">
+                        <div class="col-md-4">
                             <label class="form-label">Area/Town <span class="req-star">*</span></label>
-                            <input type="text" name="area" class="form-control" placeholder="Borivali/Vashi/Bhujpur" required>
+                            <input type="text" name="area" class="form-control" value="{{ form_data.area|default:'' }}" placeholder="Borivali/Vashi/Bhujpur" required>
                         </div>
-                        <div class="col-md-6">
-                            <label class="form-label">Postal / ZIP Code<span class="req-star">*</span></label>
-                            <input type="text" name="postal_code" class="form-control" placeholder="Enter postal code" maxlength="6" oninput="this.value = this.value.replace(/[^0-9]/g, '')" required>
-                        </div>
-                    </div>
-
-                    <!-- Zone & City -->
-                    <div class="row g-3 mb-3">
-                        <div class="col-md-6">
+                        <div class="col-md-4">
                             <label class="form-label">Zone</label>
-                            <input type="text" name="zone" class="form-control" placeholder="Enter zone">
+                            <input type="text" name="zone" class="form-control" value="{{ form_data.zone|default:'' }}" placeholder="Enter zone">
                         </div>
-                        <div class="col-md-6">
-                            <label class="form-label">City <span class="req-star">*</span></label>
-                            <select id="city" name="city" class="form-select" required disabled>
-                                <option value="">Select State first</option>
-                            </select>
+                        <div class="col-md-4">
+                            <label class="form-label">Postal / ZIP Code<span class="req-star">*</span></label>
+                            <input type="text" name="postal_code" class="form-control" value="{{ form_data.postal_code|default:'' }}" placeholder="Enter postal code" maxlength="6" oninput="this.value = this.value.replace(/[^0-9]/g, '')" required>
                         </div>
                     </div>
 
-                    <!-- Country, State -->
+                    <!-- Country -> State -> City -->
                     <div class="row g-3 mb-2">
-                        <div class="col-md-6">
+                        <div class="col-md-4">
                             <label class="form-label">Country <span class="req-star">*</span></label>
-                            <select id="country" name="country" class="form-select" required data-selected-country="India">
-                                <option value="India" selected>India</option>
+                            <select id="country" name="country" class="form-select" required data-allow-empty-country="true" data-selected-country="{{ form_data.country|default:'' }}">
+                                {% if form_data.country %}<option value="{{ form_data.country }}" selected>{{ form_data.country }}</option>{% else %}<option value="">Select Country</option>{% endif %}
                             </select>
                         </div>
-                        <div class="col-md-6" id="stateDropdownBox">
+                        <div class="col-md-4" id="stateDropdownBox">
                             <label class="form-label">State <span class="req-star">*</span></label>
-                            <select id="state" name="state" class="form-select" required>
-                                <option value="">Select State</option>
+                            <select id="state" name="state" class="form-select" required disabled data-selected-state="{{ form_data.state|default:'' }}">
+                                {% if form_data.state %}<option value="{{ form_data.state }}" selected>{{ form_data.state }}</option>{% else %}<option value="">Select Country first</option>{% endif %}
                             </select>
                         </div>
-                        <div class="col-md-6" id="stateTextboxBox" style="display: none;">
+                        <div class="col-md-4" id="stateTextboxBox" style="display: none;">
                             <label class="form-label">State <span class="req-star">*</span></label>
-                            <input type="text" id="state_text" name="state_text" class="form-control" placeholder="Enter State">
+                            <input type="text" id="state_text" name="state_text" class="form-control" value="{{ form_data.state|default:'' }}" placeholder="Enter State">
+                        </div>
+                        <div class="col-md-4">
+                            <label class="form-label">City <span class="req-star">*</span></label>
+                            <select id="city" name="city" class="form-select" required disabled data-selected-city="{{ form_data.city|default:'' }}">
+                                {% if form_data.city %}<option value="{{ form_data.city }}" selected>{{ form_data.city }}</option>{% else %}<option value="">Select State first</option>{% endif %}
+                            </select>
                         </div>
                     </div>
                 </div>
@@ -480,15 +484,15 @@
                         </div>
                         <div>
                             <label class="form-label">First Name <span class="req-star">*</span></label>
-                            <input type="text" name="first_name" class="form-control" placeholder="Enter first name" oninput="this.value = this.value.replace(/[^A-Za-z]/g, '')" required>
+                            <input type="text" name="first_name" class="form-control" value="{{ form_data.first_name|default:'' }}" placeholder="Enter first name" oninput="this.value = this.value.replace(/[^A-Za-z]/g, '')" required>
                         </div>
                         <div>
                             <label class="form-label">Middle Name</label>
-                            <input type="text" name="middle_name" class="form-control" placeholder="Enter middle name" oninput="this.value = this.value.replace(/[^A-Za-z]/g, '')">
+                            <input type="text" name="middle_name" class="form-control" value="{{ form_data.middle_name|default:'' }}" placeholder="Enter middle name" oninput="this.value = this.value.replace(/[^A-Za-z]/g, '')">
                         </div>
                         <div>
                             <label class="form-label">Last Name <span class="req-star">*</span></label>
-                            <input type="text" name="last_name" class="form-control" placeholder="Enter last name" oninput="this.value = this.value.replace(/[^A-Za-z]/g, '')" required>
+                            <input type="text" name="last_name" class="form-control" value="{{ form_data.last_name|default:'' }}" placeholder="Enter last name" oninput="this.value = this.value.replace(/[^A-Za-z]/g, '')" required>
                         </div>
                     </div>
 
@@ -514,7 +518,7 @@
                         </div>
                         <div class="col-md-4">
                             <label class="form-label">PAN Number</label>
-                            <input type="text" name="pan_number" id="pan_number" class="form-control" placeholder="Enter PAN number" maxlength="10" pattern="^[a-zA-Z]{5}[0-9]{4}[a-zA-Z]{1}$" title="Enter a valid 10-character PAN (e.g. ABCDE1234F)" oninput="this.value = this.value.toUpperCase();" style="text-transform: uppercase;">
+                            <input type="text" name="pan_number" id="pan_number" class="form-control" value="{{ form_data.pan_number|default:'' }}" placeholder="Enter PAN number" maxlength="10" pattern="^[a-zA-Z]{5}[0-9]{4}[a-zA-Z]{1}$" title="Enter a valid 10-character PAN (e.g. ABCDE1234F)" oninput="this.value = this.value.toUpperCase();" style="text-transform: uppercase;">
                         </div>
                     </div>
 
@@ -533,7 +537,7 @@
                                     <option value="+61">+61</option>
                                     <option value="+65">+65</option>
                                 </select>
-                                <input type="text" name="contact_number" id="contact_number" class="form-control" placeholder="Enter phone number" maxlength="10" oninput="this.value = this.value.replace(/[^0-9]/g, '')" required>
+                                <input type="text" name="contact_number" id="contact_number" class="form-control" value="{{ form_data.contact_number|default:'' }}" placeholder="Enter phone number" maxlength="10" oninput="this.value = this.value.replace(/[^0-9]/g, '')" required>
                             </div>
                         </div>
 
@@ -554,7 +558,7 @@
                                     <option value="+61">+61</option>
                                     <option value="+65">+65</option>
                                 </select>
-                                <input type="text" name="whatsapp_number" id="whatsapp_number" class="form-control" maxlength="10" placeholder="Enter whatsapp number" oninput="this.value = this.value.replace(/[^0-9]/g, '')">
+                                <input type="text" name="whatsapp_number" id="whatsapp_number" class="form-control" value="{{ form_data.whatsapp_number|default:'' }}" maxlength="10" placeholder="Enter whatsapp number" oninput="this.value = this.value.replace(/[^0-9]/g, '')">
                             </div>
                         </div>
 
@@ -562,7 +566,7 @@
                             <div class="d-flex justify-content-between align-items-center" style="min-height: 22px; margin-bottom: 6px;">
                                 <label class="form-label mb-0">Email</label>
                             </div>
-                            <input type="email" name="email" class="form-control" placeholder="Enter email address" style="height: 42px;">
+                            <input type="email" name="email" class="form-control" value="{{ form_data.email|default:'' }}" placeholder="Enter email address" style="height: 42px;">
                         </div>
                     </div>
 
@@ -650,9 +654,9 @@ function handleTypeChange(type) {
         // Show Business Details card
         if (businessCard) businessCard.classList.remove('d-none');
 
-        // Business fields are required for Business
+        // Business Name is required for Business; GST stays optional
         if (businessNameInput) businessNameInput.required = true;
-        if (gstNumberInput) gstNumberInput.required = true;
+        if (gstNumberInput) gstNumberInput.required = false;
 
         // Reset Order: Business Details -> Address Details -> Personal Details
         if (container && businessCard && addressCard && personalCard) {
@@ -720,7 +724,86 @@ if (dobInput) {
 }
 
 document.addEventListener("DOMContentLoaded", function() {
-    handleTypeChange('business');
+    handleTypeChange("{{ form_data.owner_type|default:'business' }}");
 });
+
+/* Live & Submit GST Uniqueness Validation */
+(function () {
+    const formEl = document.getElementById("ownerDetailsForm");
+    const gstInput = document.getElementById("gst_number");
+    const gstErrEl = document.getElementById("gstDuplicateError");
+    const radioInd = document.getElementById("typeIndividual");
+    let gstCheckPassed = true;
+
+    async function checkGstUnique() {
+        if (!gstInput || !gstErrEl || (radioInd && radioInd.checked)) {
+            if (gstInput) gstInput.setCustomValidity("");
+            if (gstErrEl) { gstErrEl.style.display = "none"; gstErrEl.textContent = ""; }
+            gstCheckPassed = true;
+            return true;
+        }
+        const val = gstInput.value.trim().toUpperCase();
+        gstInput.value = val;
+        if (!val) {
+            gstInput.setCustomValidity("");
+            gstErrEl.style.display = "none";
+            gstErrEl.textContent = "";
+            gstCheckPassed = true;
+            return true;
+        }
+        try {
+            const resp = await fetch("{% url 'check_owner_gst' %}?gst=" + encodeURIComponent(val));
+            if (resp.ok) {
+                const data = await resp.json();
+                if (data.exists) {
+                    const msg = data.message || "A donor record with this GST number already exists.";
+                    gstInput.setCustomValidity(msg);
+                    gstErrEl.textContent = msg;
+                    gstErrEl.style.display = "block";
+                    gstCheckPassed = false;
+                    return false;
+                }
+            }
+        } catch (err) {
+            console.warn("GST uniqueness check failed:", err);
+        }
+        gstInput.setCustomValidity("");
+        gstErrEl.style.display = "none";
+        gstErrEl.textContent = "";
+        gstCheckPassed = true;
+        return true;
+    }
+
+    if (gstInput) {
+        gstInput.addEventListener("input", function () {
+            gstInput.setCustomValidity("");
+            if (gstErrEl) gstErrEl.style.display = "none";
+            if (gstInput.value.trim().length === 15) {
+                checkGstUnique();
+            }
+        });
+        gstInput.addEventListener("blur", checkGstUnique);
+    }
+
+    if (formEl) {
+        formEl.addEventListener("submit", async function (e) {
+            if (radioInd && radioInd.checked) return;
+            const val = gstInput ? gstInput.value.trim() : "";
+            if (!val) return;
+            e.preventDefault();
+            const ok = await checkGstUnique();
+            if (!ok) {
+                gstInput.reportValidity();
+                gstInput.focus();
+                return;
+            }
+            if (!formEl.checkValidity()) {
+                formEl.reportValidity();
+                return;
+            }
+            formEl.submit();
+        });
+    }
+})();
 </script>
 {% endblock %}

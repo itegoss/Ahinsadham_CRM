@@ -4634,6 +4634,7 @@ table tbody tr.soft-deleted-row:hover td,
                   <th class="sortable" data-col="28">is_deleted <span class="sort-icon">⬍</span></th>
                   <th class="sortable" data-col="29">Deleted By <span class="sort-icon">⬍</span></th>
                   <th class="sortable" data-col="30">Deleted On <span class="sort-icon">⬍</span></th>
+                  <th class="sortable" data-col="31">Status <span class="sort-icon">⬍</span></th>
                 </tr>
                 <tr class="column-search-row">
                   <td>
@@ -4681,6 +4682,7 @@ table tbody tr.soft-deleted-row:hover td,
                   <td><input class="column-search" name="owner_col_28" value="{{ owner_col_28|default:'' }}" data-col="28" type="text" placeholder="Search..."></td>
                   <td><input class="column-search" name="owner_col_29" value="{{ owner_col_29|default:'' }}" data-col="29" type="text" placeholder="Search..."></td>
                   <td><input class="column-search" name="owner_col_30" value="{{ owner_col_30|default:'' }}" data-col="30" type="text" placeholder="Search..."></td>
+                  <td><input class="column-search" name="owner_col_31" value="{{ owner_col_31|default:'' }}" data-col="31" type="text" placeholder="Active / Inactive"></td>
                 </tr>
               </thead>
               <tbody id="ownerdetails">
@@ -4696,7 +4698,29 @@ table tbody tr.soft-deleted-row:hover td,
                           <i class="bi bi-pencil-square"></i> Edit
                         </a>
                         {% endif %}
-                        {% if permissions.can_delete or user.is_superuser %}
+                        {% if not user.is_superuser %}
+                        {% if permissions.can_edit or permissions.can_delete %}
+                        <div class="drop-divider"></div>
+                        <form method="POST" action="{% url 'toggle_owner_status' owner.id %}" class="m-0 p-0">
+                          {% csrf_token %}
+                          <button type="submit" class="{% if owner.is_active %}drop-danger{% endif %}"
+                            onclick="return confirm('Are you sure you want to mark this donor record as {% if owner.is_active %}Inactive{% else %}Active{% endif %}?')">
+                            <i class="bi {% if owner.is_active %}bi-pause-circle{% else %}bi-play-circle{% endif %}"></i> {% if owner.is_active %}Inactive{% else %}Activate{% endif %}
+                          </button>
+                        </form>
+                        {% endif %}
+                        {% endif %}
+                        {% if user.is_superuser %}
+                        {% if not owner.is_active %}
+                        <div class="drop-divider"></div>
+                        <form method="POST" action="{% url 'toggle_owner_status' owner.id %}" class="m-0 p-0">
+                          {% csrf_token %}
+                          <button type="submit"
+                            onclick="return confirm('Are you sure you want to reactivate this donor record?')">
+                            <i class="bi bi-play-circle"></i> Activate
+                          </button>
+                        </form>
+                        {% endif %}
                         <div class="drop-divider"></div>
                         <form method="POST" action="{% url 'delete_owner_details' owner.id %}" class="m-0 p-0">
                           {% csrf_token %}
@@ -4735,9 +4759,19 @@ table tbody tr.soft-deleted-row:hover td,
                   <td>{{ owner.state|default:'—' }}</td>
                   <td>{{ owner.postal_code|default:'—' }}</td>
                   <td>{{ owner.created_by|default:'—' }}</td>
-                  <td>{{ owner.created_at|date:"d M Y" }}</td>
+                  <td class="text-nowrap">
+                    {% if owner.created_at %}
+                      <div>{{ owner.created_at|date:"d M Y" }}</div>
+                      <div class="text-muted small">{{ owner.created_at|date:"h:i A" }}</div>
+                    {% else %}—{% endif %}
+                  </td>
                   <td>{{ owner.updated_by|default:'—' }}</td>
-                  <td>{{ owner.updated_at|date:"d M Y" }}</td>
+                  <td class="text-nowrap">
+                    {% if owner.updated_at %}
+                      <div>{{ owner.updated_at|date:"d M Y" }}</div>
+                      <div class="text-muted small">{{ owner.updated_at|date:"h:i A" }}</div>
+                    {% else %}—{% endif %}
+                  </td>
                   <td>
                     {% if owner.is_deleted %}
                     Yes
@@ -4746,11 +4780,25 @@ table tbody tr.soft-deleted-row:hover td,
                     {% endif %}
                   </td>
                   <td>{{ owner.deleted_by|default:'—' }}</td>
-                  <td>{{ owner.deleted_at|date:"d M Y"|default:'—' }}</td>
+                  <td class="text-nowrap">
+                    {% if owner.deleted_at %}
+                      <div>{{ owner.deleted_at|date:"d M Y" }}</div>
+                      <div class="text-muted small">{{ owner.deleted_at|date:"h:i A" }}</div>
+                    {% else %}—{% endif %}
+                  </td>
+                  <td>
+                    {% if owner.is_deleted %}
+                      <span class="badge bg-danger">Deleted</span>
+                    {% elif owner.is_active %}
+                      <span class="badge bg-success">Active</span>
+                    {% else %}
+                      <span class="badge bg-secondary">Inactive</span>
+                    {% endif %}
+                  </td>
                 </tr>
                 {% empty %}
                 <tr>
-                  <td colspan="30" class="text-center text-muted py-4">No owner details found.</td>
+                  <td colspan="31" class="text-center text-muted py-4">No owner details found.</td>
                 </tr>
                 {% endfor %}
               </tbody>
@@ -7124,7 +7172,8 @@ table tbody tr.soft-deleted-row:hover td,
           { key: "updated_on", label: "UPDATED ON", defaultVisible: false },
           { key: "is_deleted", label: "IS DELETED", defaultVisible: false },
           { key: "deleted_by", label: "DELETED BY", defaultVisible: false },
-          { key: "deleted_on", label: "DELETED ON", defaultVisible: false }
+          { key: "deleted_on", label: "DELETED ON", defaultVisible: false },
+          { key: "status", label: "STATUS" }
         ]
       });
     }
@@ -7166,7 +7215,8 @@ table tbody tr.soft-deleted-row:hover td,
           { key: "updated_on", label: "UPDATED ON", defaultVisible: false },
           { key: "is_deleted", label: "IS DELETED", defaultVisible: false },
           { key: "deleted_by", label: "DELETED BY", defaultVisible: false },
-          { key: "deleted_on", label: "DELETED ON", defaultVisible: false }
+          { key: "deleted_on", label: "DELETED ON", defaultVisible: false },
+          { key: "status", label: "STATUS" }
         ]
       });
     }
@@ -7282,7 +7332,8 @@ table tbody tr.soft-deleted-row:hover td,
           { key: "updated_on", label: "UPDATED ON", defaultVisible: false },
           { key: "is_deleted", label: "IS DELETED", defaultVisible: false },
           { key: "deleted_by", label: "DELETED BY", defaultVisible: false },
-          { key: "deleted_on", label: "DELETED ON", defaultVisible: false }
+          { key: "deleted_on", label: "DELETED ON", defaultVisible: false },
+          { key: "status", label: "STATUS" }
         ]
       });
     }
@@ -7332,7 +7383,8 @@ table tbody tr.soft-deleted-row:hover td,
           { key: "updated_on", label: "UPDATED ON", defaultVisible: false },
           { key: "is_deleted", label: "IS DELETED", defaultVisible: false },
           { key: "deleted_by", label: "DELETED BY", defaultVisible: false },
-          { key: "deleted_on", label: "DELETED ON", defaultVisible: false }
+          { key: "deleted_on", label: "DELETED ON", defaultVisible: false },
+          { key: "status", label: "STATUS" }
         ]
       });
     }
@@ -7353,7 +7405,8 @@ table tbody tr.soft-deleted-row:hover td,
           { key: "updated_on", label: "UPDATED ON", defaultVisible: false },
           { key: "is_deleted", label: "IS DELETED", defaultVisible: false },
           { key: "deleted_by", label: "DELETED BY", defaultVisible: false },
-          { key: "deleted_on", label: "DELETED ON", defaultVisible: false }
+          { key: "deleted_on", label: "DELETED ON", defaultVisible: false },
+          { key: "status", label: "STATUS" }
         ]
       });
     }
@@ -7374,7 +7427,8 @@ table tbody tr.soft-deleted-row:hover td,
           { key: "updated_on", label: "UPDATED ON", defaultVisible: false },
           { key: "is_deleted", label: "IS DELETED", defaultVisible: false },
           { key: "deleted_by", label: "DELETED BY", defaultVisible: false },
-          { key: "deleted_on", label: "DELETED ON", defaultVisible: false }
+          { key: "deleted_on", label: "DELETED ON", defaultVisible: false },
+          { key: "status", label: "STATUS" }
         ]
       });
     }
@@ -7395,7 +7449,8 @@ table tbody tr.soft-deleted-row:hover td,
           { key: "updated_on", label: "UPDATED ON", defaultVisible: false },
           { key: "is_deleted", label: "IS DELETED", defaultVisible: false },
           { key: "deleted_by", label: "DELETED BY", defaultVisible: false },
-          { key: "deleted_on", label: "DELETED ON", defaultVisible: false }
+          { key: "deleted_on", label: "DELETED ON", defaultVisible: false },
+          { key: "status", label: "STATUS" }
         ]
       });
     }
@@ -7417,7 +7472,8 @@ table tbody tr.soft-deleted-row:hover td,
           { key: "updated_on", label: "UPDATED ON", defaultVisible: false },
           { key: "is_deleted", label: "IS DELETED", defaultVisible: false },
           { key: "deleted_by", label: "DELETED BY", defaultVisible: false },
-          { key: "deleted_on", label: "DELETED ON", defaultVisible: false }
+          { key: "deleted_on", label: "DELETED ON", defaultVisible: false },
+          { key: "status", label: "STATUS" }
         ]
       });
     }
