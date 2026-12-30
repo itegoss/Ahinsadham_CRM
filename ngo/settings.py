@@ -98,11 +98,14 @@ else:
     DATABASES = {
         'default': {
             'ENGINE': 'django.db.backends.postgresql',
-            'NAME': os.environ.get('DATABASE_NAME'),
-            'USER': os.environ.get('DATABASE_USER'),
-            'PASSWORD': os.environ.get('DATABASE_PASSWORD'),
-            'HOST': os.environ.get('DATABASE_HOST'),
-            'PORT': os.environ.get('DATABASE_PORT'),
+            'NAME': (os.environ.get('DATABASE_NAME') or '').strip(),
+            'USER': (os.environ.get('DATABASE_USER') or '').strip(),
+            'PASSWORD': os.environ.get('DATABASE_PASSWORD') or '',
+            'HOST': (os.environ.get('DATABASE_HOST') or '').strip(),
+            'PORT': (os.environ.get('DATABASE_PORT') or '5432').strip(),
+            'OPTIONS': {
+                'connect_timeout': 15,
+            },
         }
     }
 

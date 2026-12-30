@@ -4,6 +4,28 @@ from django.conf import settings
 from django.db import migrations, models
 
 
+def normalize_and_deduplicate_owner_gsts(apps, schema_editor):
+    """Ensure legacy active OwnerDetail rows normalize GST and clear older duplicates before AddConstraint."""
+    OwnerDetail = apps.get_model('heart_charity', 'OwnerDetail')
+    seen = set()
+    for owner in (
+        OwnerDetail.objects.filter(is_deleted=False)
+        .exclude(gst_number__isnull=True)
+        .order_by('-id')
+    ):
+        norm = (owner.gst_number or '').strip().upper()
+        if not norm:
+            if owner.gst_number is not None:
+                OwnerDetail.objects.filter(pk=owner.pk).update(gst_number=None)
+            continue
+        if norm in seen:
+            OwnerDetail.objects.filter(pk=owner.pk).update(gst_number=None)
+        else:
+            seen.add(norm)
+            if owner.gst_number != norm:
+                OwnerDetail.objects.filter(pk=owner.pk).update(gst_number=norm)
+
+
 class Migration(migrations.Migration):
 
     dependencies = [
@@ -17,6 +39,7 @@ class Migration(migrations.Migration):
             name='is_active',
             field=models.BooleanField(db_index=True, default=True),
         ),
+        migrations.RunPython(normalize_and_deduplicate_owner_gsts, migrations.RunPython.noop),
         migrations.AddConstraint(
             model_name='ownerdetail',
             constraint=models.UniqueConstraint(condition=models.Q(('gst_number__isnull', False), ('is_deleted', False), models.Q(('gst_number', ''), _negated=True)), fields=('gst_number',), name='unique_active_ownerdetail_gst_number'),
